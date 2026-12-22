@@ -3,7 +3,7 @@ import { useState, useRef, useEffect, useMemo } from 'react'
 import useSWR from 'swr'
 import { clsx } from 'clsx'
 import { useStore } from '@/lib/store/useStore'
-import { formatCurrency, formatPrice, formatVolume } from '@/lib/utils/formatters'
+import { formatCurrency, formatPrice } from '@/lib/utils/formatters'
 import { displayWatchlistPrices, fetchWatchlistPrices, type WatchlistPricesError, watchlistPricesKey, watchlistPricesWarning } from '@/lib/utils/watchlistPrices'
 import {
   buildFxRates,
@@ -14,7 +14,8 @@ import {
   type FxRatesToPln,
 } from '@/lib/utils/currency'
 import type { AssetPrice, MarketIndex, PortfolioCurrency, WatchlistEntry } from '@/types'
-import TerminalCard from '@/components/ui/TerminalCard'
+import Card from '@/components/ui/Card'
+import ChangePill from '@/components/ui/ChangePill'
 import { SkeletonBlock } from '@/components/ui/Skeleton'
 import PortfolioDataTools from './PortfolioDataTools'
 
@@ -138,14 +139,9 @@ export default function Watchlist() {
   const hasDemoPrices = prices.some(price => price.quality === 'demo')
   const hasDelayedPrices = prices.some(price => price.quality === 'delayed')
   const qualityBadge = prices.length === 0
-    ? pricesLoading && !pricesError ? 'ŁADOWANIE' : 'BRAK CEN'
-    : hasDemoPrices ? 'CZĘŚĆ DEMO' : hasDelayedPrices ? 'OPÓŹN.' : 'LIVE'
+    ? pricesLoading && !pricesError ? 'Ładowanie' : 'Brak cen'
+    : hasDemoPrices ? 'Część danych demo' : hasDelayedPrices ? 'Opóźnione' : 'Na żywo'
   const qualityColor = prices.length === 0 ? pricesError ? 'red' : 'muted' : hasDemoPrices || hasDelayedPrices ? 'amber' : 'green'
-  // Rows quote in different currencies; compare turnover in the base one.
-  const turnoverInBase = (quote: AssetPrice) =>
-    isQuoteCurrency(quote.currency) ? convertMoney(quote.turnover24h, quote.currency, baseCurrency, fxRates) : null
-  const maxTurnover = Math.max(...prices.map(quote => turnoverInBase(quote) ?? 0), 1)
-
   // Portfolio totals — wait for all position prices before computing P&L
   // (avoids showing large fake loss while prices are still loading)
   const portfolioEntries = watchlist.filter(hasPosition)
@@ -163,52 +159,37 @@ export default function Watchlist() {
   const fxDetails = fxIndices.map(index => `${index.name}: ${index.source}`).join('\n')
 
   return (
-    <TerminalCard
-      title="Watchlista"
+    <Card
+      title="Obserwowane"
       badge={qualityBadge}
       badgeColor={qualityColor}
-      className="h-full"
-    >
-      {pricesWarning && (
-        <div role="status" className={clsx('px-2 py-1 text-[9px]', prices.length ? 'text-[#ffaa00]' : 'text-[#ff0040]')}>
-          ⚠ {pricesWarning}
-        </div>
-      )}
-      {(pricesLoading && !pricesError && prices.length === 0) ? <SkeletonBlock rows={8} cols={3} /> : (
-      <>
-      {/* Column headers */}
-      <div className="grid border-b border-[#1c1c1c] px-2 py-1 text-[9px] text-terminal-dim uppercase tracking-widest bg-[#050505]"
-           style={{ gridTemplateColumns: 'minmax(0,1fr) 96px 58px' }}>
-        <span>Symbol</span>
-        <div className="flex items-center justify-end gap-0.5" role="group" aria-label="Waluta portfela">
+      action={
+        <div className="flex" role="group" aria-label="Waluta portfela">
           {PORTFOLIO_CURRENCIES.map(currency => (
             <button
               key={currency}
               type="button"
               onClick={() => setBaseCurrency(currency)}
-              className={clsx(
-                'px-1 py-px text-[8px] border transition-colors',
-                currency === baseCurrency
-                  ? 'border-[#00cccc] text-[#00cccc]'
-                  : 'border-[#222] text-terminal-dim hover:text-terminal-text'
-              )}
               aria-pressed={currency === baseCurrency}
-              title={`Przelicz portfel na ${currency}`}
+              title={`Przelicz na ${currency}`}
+              className={clsx('chip !px-2', currency === baseCurrency && 'chip-on')}
             >
               {currency}
             </button>
           ))}
         </div>
-        <span className="text-right">24h%</span>
-      </div>
-
+      }
+    >
+      {pricesWarning && (
+        <p role="status" className={clsx('px-4 py-2 text-xs', prices.length ? 'text-warn' : 'text-down')}>⚠ {pricesWarning}</p>
+      )}
+      {(pricesLoading && !pricesError && prices.length === 0) ? <SkeletonBlock rows={8} /> : (
+      <>
       <div className="flex flex-col">
         {watchlist.map(entry => {
           const p = priceMap[entry.symbol]
           const isSelected = selectedSymbol === entry.symbol
           const flash = flashMap[entry.symbol]
-          const turnover = p ? turnoverInBase(p) : null
-          const turnoverPct = ((turnover ?? 0) / maxTurnover) * 100
           const hasPos = hasPosition(entry)
           const position = hasPos ? calculatePosition(entry, p, baseCurrency, fxRates) : null
 
@@ -219,9 +200,10 @@ export default function Watchlist() {
             ? convertMoney(p.price, p.currency, baseCurrency, fxRates)
             : null
           const displayCurrency = convertedPrice != null ? baseCurrency : p?.currency
+          const name = entry.name !== entry.symbol ? entry.name : p?.name.split(' / ')[0] ?? entry.name
 
           return (
-            <div key={entry.symbol}>
+            <div key={entry.symbol} data-symbol={entry.symbol} className="border-t border-line">
               <div
                 onClick={() => {
                   setSelectedSymbol(entry.symbol, entry.type)
@@ -229,86 +211,53 @@ export default function Watchlist() {
                   if (editingSymbol && editingSymbol !== entry.symbol) setEditingSymbol(null)
                 }}
                 className={clsx(
-                  'grid px-2 py-1 cursor-pointer border-b border-[#111] text-[11px] transition-colors group relative',
+                  'group flex cursor-pointer items-center gap-3 px-4 py-2.5 transition-colors',
                   flash === 'up' ? 'flash-up' : flash === 'down' ? 'flash-down' : '',
-                  isSelected ? 'bg-[#0d1a0d] shadow-[inset_2px_0_0_#00ff41]' : 'hover:bg-[#0f0f0f]',
+                  isSelected ? 'bg-accent-soft' : 'hover:bg-hover',
                 )}
-                style={{ gridTemplateColumns: 'minmax(0,1fr) 96px 58px' }}
               >
-                {/* Symbol + type badge */}
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <span className={clsx(
-                    'text-[8px] font-bold border px-0.5 shrink-0',
-                    entry.type === 'crypto' ? 'text-[#00aaaa] border-[#005555]' : 'text-[#0099ff] border-[#003366]'
-                  )}>
-                    {entry.type === 'crypto' ? 'C' : 'S'}
-                  </span>
-                  <div className="min-w-0">
-                    <div className="font-bold text-[#ffaa00] truncate">{entry.symbol}</div>
-                    <div className="text-[9px] text-terminal-dim truncate">
-                      {entry.name !== entry.symbol ? entry.name : p?.name.split(' / ')[0] ?? entry.name}
-                      {displayCurrency && displayCurrency !== baseCurrency ? ` · ${displayCurrency}` : ''}
-                    </div>
+                <div className="min-w-0 flex-1">
+                  <button type="button" aria-current={isSelected || undefined} className="block max-w-full truncate text-left font-medium">{name}</button>
+                  <div className="flex items-center gap-1 text-xs text-muted">
+                    <span>{entry.symbol}</span>
+                    {/* Touch screens have no hover, so the actions stay visible there. */}
+                    <span className="flex transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0">
+                      <button
+                        type="button"
+                        onClick={e => { e.stopPropagation(); setEditingSymbol(s => s === entry.symbol ? null : entry.symbol) }}
+                        title="Ustaw pozycję"
+                        aria-label={`Ustaw pozycję ${entry.symbol}`}
+                        className="rounded px-1.5 hover:text-accent"
+                      >
+                        ✎
+                      </button>
+                      <button
+                        type="button"
+                        onClick={e => { e.stopPropagation(); removeFromWatchlist(entry.symbol) }}
+                        title={`Usuń ${entry.symbol}`}
+                        aria-label={`Usuń ${entry.symbol}`}
+                        className="rounded px-1.5 hover:text-down"
+                      >
+                        ✕
+                      </button>
+                    </span>
                   </div>
                 </div>
 
-                {/* Price */}
                 <div className="text-right">
-                  <div className={clsx('num font-bold', flash === 'up' ? 'text-[#00ff41]' : flash === 'down' ? 'text-[#ff0040]' : 'text-[#c8c8c8]')}>
+                  <div className="num">
                     {convertedPrice != null ? formatPrice(convertedPrice) : p && isPositiveFinite(p.price) ? formatPrice(p.price) : '—'}
+                    {displayCurrency && displayCurrency !== baseCurrency && <span className="ml-1 text-xs text-muted">{displayCurrency}</span>}
                   </div>
-                  {position ? (
-                    <div className={clsx('text-[9px] num font-bold', position.pnl >= 0 ? 'text-[#00ff41]' : 'text-[#ff0040]')}>
-                      {position.pnl >= 0 ? '+' : ''}{formatCurrency(position.pnl, baseCurrency)}
+                  {position && (
+                    <div className={clsx('num text-xs', position.pnl >= 0 ? 'text-up' : 'text-down')} title="Zysk lub strata na pozycji">
+                      {position.pnl >= 0 ? '+' : ''}{formatCurrency(position.pnl, baseCurrency)} ({position.pnlPct >= 0 ? '+' : ''}{position.pnlPct.toFixed(1)}%)
                     </div>
-                  ) : p ? (
-                    <div className="text-[9px] text-terminal-dim num" title={`Obrót${turnover == null ? ` (${p.currency})` : ` (${baseCurrency})`}`}>{formatVolume(turnover ?? p.turnover24h)}</div>
-                  ) : null}
-                </div>
-
-                {/* Change % / P&L% + actions */}
-                <div className="text-right flex flex-col items-end gap-0.5">
-                  {position ? (
-                    <span className={clsx('num font-bold', position.pnlPct >= 0 ? 'text-[#00ff41]' : 'text-[#ff0040]')}>
-                      {position.pnlPct >= 0 ? '+' : ''}{position.pnlPct.toFixed(1)}%
-                    </span>
-                  ) : hasPos ? (
-                    <span className="text-terminal-dim" title="Brak pełnej wyceny pozycji">—</span>
-                  ) : (
-                    <span className={clsx('num font-bold', p && p.changePercent24h >= 0 ? 'text-[#00ff41]' : 'text-[#ff0040]')}>
-                      {p ? `${p.changePercent24h >= 0 ? '+' : ''}${p.changePercent24h.toFixed(2)}%` : '—'}
-                    </span>
                   )}
-                  <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
-                    <button
-                      onClick={e => { e.stopPropagation(); setEditingSymbol(s => s === entry.symbol ? null : entry.symbol) }}
-                      title="Ustaw pozycję"
-                      aria-label={`Ustaw pozycję ${entry.symbol}`}
-                      className="text-[10px] text-terminal-dim hover:text-[#ffaa00] transition-colors leading-none px-0.5"
-                    >
-                      ✎
-                    </button>
-                    <button
-                      onClick={e => { e.stopPropagation(); removeFromWatchlist(entry.symbol) }}
-                      title={`Usuń ${entry.symbol}`}
-                      aria-label={`Usuń ${entry.symbol}`}
-                      className="text-[10px] text-terminal-dim hover:text-[#ff0040] transition-colors leading-none px-0.5"
-                    >
-                      ✕
-                    </button>
-                  </div>
+                  {hasPos && !position && <div className="text-xs text-muted">Brak wyceny</div>}
                 </div>
+                <div className="w-[76px] shrink-0 text-right" title="Zmiana dzienna"><ChangePill percent={p?.changePercent24h} /></div>
               </div>
-
-              {/* Volume bar */}
-              {p && (
-                <div className="bar-track mx-2 mb-px">
-                  <div
-                    className={p.changePercent24h >= 0 ? 'bar-fill-pos' : 'bar-fill-neg'}
-                    style={{ width: `${turnoverPct}%` }}
-                  />
-                </div>
-              )}
 
               {/* Inline position editor */}
               {editingSymbol === entry.symbol && (
@@ -329,52 +278,43 @@ export default function Watchlist() {
 
       {/* Portfolio summary — only shown once all prices loaded to avoid fake P&L on mount */}
       {hasPortfolio && totalCost > 0 && portfolioPricesLoaded && (
-        <div className="border-t border-[#1c1c1c] px-2 py-2 bg-[#050505] mt-auto">
-          <div className="flex items-center justify-between text-[10px] mb-1">
-            <span className="text-terminal-dim uppercase tracking-widest text-[9px]">Portfel</span>
-            <span className="num text-[#c8c8c8] font-bold">{formatCurrency(totalValue, baseCurrency)}</span>
+        <div className="border-t border-line px-4 py-3">
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="font-medium">Mój portfel</span>
+            <span className="num text-lg">{formatCurrency(totalValue, baseCurrency)}</span>
           </div>
-          <div className="flex items-center justify-between text-[10px]">
-            <span className="text-terminal-dim">Koszt: <span className="text-terminal-muted num">{formatCurrency(totalCost, baseCurrency)}</span></span>
-            <span className={clsx('num font-bold', totalPnl >= 0 ? 'text-[#00ff41]' : 'text-[#ff0040]')}>
+          <div className="flex items-baseline justify-between gap-2 text-xs">
+            <span className="text-muted">Koszt: <span className="num">{formatCurrency(totalCost, baseCurrency)}</span></span>
+            <span className={clsx('num font-medium', totalPnl >= 0 ? 'text-up' : 'text-down')}>
               {totalPnl >= 0 ? '+' : ''}{formatCurrency(totalPnl, baseCurrency)} ({totalPnlPct >= 0 ? '+' : ''}{totalPnlPct.toFixed(2)}%)
             </span>
           </div>
           {usesEstimatedPurchaseFx && (
-            <div className="text-[8px] text-[#ffaa00] mt-1" title="Otwórz edycję pozycji i wpisz historyczny kurs waluty do PLN">
+            <p className="mt-2 text-xs text-warn" title="Otwórz edycję pozycji i wpisz historyczny kurs waluty do PLN">
               ⚠ Stare pozycje bez kursu zakupu używają bieżącego FX
-            </div>
+            </p>
           )}
           {fxIndices.length > 0 && (
-            <div
-              className="text-[8px] mt-1 num text-terminal-dim"
-              title={fxDetails}
-            >
-              FX: {fxRates.USD ? `USD/PLN ${fxRates.USD.toFixed(4)}` : 'USD/PLN —'}
+            <p className="num mt-2 text-xs text-muted" title={fxDetails}>
+              {fxRates.USD ? `USD/PLN ${fxRates.USD.toFixed(4)}` : 'USD/PLN —'}
               {' · '}
               {fxRates.EUR ? `EUR/PLN ${fxRates.EUR.toFixed(4)}` : 'EUR/PLN —'}
               {fxRates.GBP ? ` · GBP/PLN ${fxRates.GBP.toFixed(4)}` : ''}
-            </div>
+            </p>
           )}
-          <div className="bar-track mt-1">
-            <div
-              className={totalPnl >= 0 ? 'bar-fill-pos' : 'bar-fill-neg'}
-              style={{ width: `${Math.min(Math.abs(totalPnlPct) * 2, 100)}%` }}
-            />
-          </div>
         </div>
       )}
       {hasPortfolio && !portfolioPricesLoaded && !pricesLoading && (
-        <div role="status" className="border-t border-[#1c1c1c] px-2 py-1 text-[9px] text-[#ffaa00] bg-[#050505]">
+        <p role="status" className="border-t border-line px-4 py-3 text-xs text-warn">
           {hasMissingPortfolioQuote
             ? 'Brak pełnej wyceny portfela. Oczekiwanie na rzeczywiste kursy pozycji.'
             : 'Brak pełnej wyceny portfela. Brakuje kursu FX lub obsługi waluty notowania.'}
-        </div>
+        </p>
       )}
       <PortfolioDataTools currencies={currencies} />
       </>
       )}
-    </TerminalCard>
+    </Card>
   )
 }
 
@@ -433,13 +373,13 @@ function PositionEditor({
   }
 
   return (
-    <div className="mx-2 mb-1 border border-[#1c1c1c] bg-[#050505] p-2 flex flex-col gap-1.5">
-      <div className="text-[9px] text-[#ffaa00] uppercase tracking-widest">
+    <div className="flex flex-col gap-3 border-t border-line bg-hover p-4">
+      <div className="font-medium">
         Pozycja — {entry.symbol}
       </div>
-      <div className="flex gap-1.5">
+      <div className="flex gap-3">
         <div className="flex-1">
-          <div className="text-[9px] text-terminal-dim mb-0.5">Ilość</div>
+          <div className="mb-1 text-xs text-muted">Ilość</div>
           <input
             value={qty}
             onChange={e => { setQty(e.target.value); setError(null) }}
@@ -449,12 +389,12 @@ function PositionEditor({
             min="0"
             step="any"
             placeholder="0"
-            className="w-full bg-black border border-[#2a2a2a] focus:border-[#ffaa00] px-1.5 py-0.5 text-[10px] text-[#c8c8c8] outline-none"
+            className="field"
             autoFocus
           />
         </div>
         <div className="flex-1">
-          <div className="text-[9px] text-terminal-dim mb-0.5">Śr. cena{quoteCurrency ? ` (${quoteCurrency})` : ''}</div>
+          <div className="mb-1 text-xs text-muted">Śr. cena{quoteCurrency ? ` (${quoteCurrency})` : ''}</div>
           <input
             value={avg}
             onChange={e => { setAvg(e.target.value); setError(null) }}
@@ -464,13 +404,13 @@ function PositionEditor({
             min="0"
             step="any"
             placeholder="0"
-            className="w-full bg-black border border-[#2a2a2a] focus:border-[#ffaa00] px-1.5 py-0.5 text-[10px] text-[#c8c8c8] outline-none"
+            className="field"
           />
         </div>
       </div>
       {quoteCurrency !== 'PLN' && (
         <div>
-          <div className="text-[9px] text-terminal-dim mb-0.5">
+          <div className="mb-1 text-xs text-muted">
             {quoteCurrency ? `Kurs ${quoteCurrency}/PLN przy zakupie` : 'Kurs waluty notowania do PLN przy zakupie'}
           </div>
           <input
@@ -482,42 +422,36 @@ function PositionEditor({
             min="0"
             step="any"
             placeholder="0"
-            className="w-full bg-black border border-[#2a2a2a] focus:border-[#00cccc] px-1.5 py-0.5 text-[10px] text-[#c8c8c8] outline-none"
+            className="field"
           />
-          <div className="text-[8px] text-terminal-dim mt-0.5">
+          <div className="mt-1 text-xs text-muted">
             Bieżący: {currentFxToPln?.toFixed(quoteCurrency === 'GBX' ? 6 : 4) ?? '—'} PLN
             {quoteCurrency === 'GBX' ? ' za 1 pens' : ''}
           </div>
         </div>
       )}
       {quoteCurrency && !isQuoteCurrency(quoteCurrency) && (
-        <div className="text-[9px] text-[#ffaa00]">Wycena w walucie {quoteCurrency} jest niedostępna.</div>
+        <div className="text-xs text-warn">Wycena w walucie {quoteCurrency} jest niedostępna.</div>
       )}
-      {error && <div role="alert" className="text-[9px] text-[#ffaa00]">{error}</div>}
+      {error && <div role="alert" className="text-xs text-warn">{error}</div>}
       {preview && (
-        <div className="text-[9px] text-terminal-dim">
+        <div className="text-xs text-muted">
           Wartość:{' '}
-          <span className="text-[#c8c8c8] num">{formatCurrency(preview.value, baseCurrency)}</span>
+          <span className="text-ink num">{formatCurrency(preview.value, baseCurrency)}</span>
           {' · '}
           P&L:{' '}
           <span className={clsx(
-            'num font-bold',
-            preview.pnl >= 0 ? 'text-[#00ff41]' : 'text-[#ff0040]'
+            'num font-medium',
+            preview.pnl >= 0 ? 'text-up' : 'text-down'
           )}>
             {formatCurrency(preview.pnl, baseCurrency)}
           </span>
         </div>
       )}
       <div className="flex gap-1">
-        <button onClick={handleSave} className="flex-1 py-0.5 text-[10px] border border-[#ffaa00] text-[#ffaa00] hover:bg-[#ffaa00] hover:text-black transition-colors">
-          ZAPISZ
-        </button>
-        <button onClick={handleClear} className="py-0.5 px-2 text-[10px] border border-[#333] text-terminal-dim hover:border-[#ff0040] hover:text-[#ff0040] transition-colors">
-          WYCZYŚĆ
-        </button>
-        <button onClick={onClose} className="py-0.5 px-2 text-[10px] border border-[#222] text-terminal-dim hover:border-[#555] transition-colors">
-          ✕
-        </button>
+        <button type="button" onClick={handleSave} className="btn-primary flex-1">Zapisz</button>
+        <button type="button" onClick={handleClear} className="btn">Wyczyść</button>
+        <button type="button" onClick={onClose} className="btn">Zamknij</button>
       </div>
     </div>
   )
@@ -545,47 +479,34 @@ function AddSymbol() {
   }
 
   if (!open) return (
-    <button
-      onClick={() => setOpen(true)}
-      className="mx-2 my-1.5 border border-dashed border-[#222] text-terminal-dim text-[10px] py-1 hover:border-[#00ff41] hover:text-[#00ff41] transition-colors tracking-wider"
-    >
-      + DODAJ SYMBOL
-    </button>
+    <div className="border-t border-line p-3">
+      <button type="button" onClick={() => setOpen(true)} className="btn w-full">+ Dodaj symbol</button>
+    </div>
   )
 
   return (
-    <div className="m-2 border border-[#1c1c1c] p-2 flex flex-col gap-1.5 bg-[#050505]">
+    <div className="flex flex-col gap-3 border-t border-line p-4">
       <input
         value={symbol}
         onChange={e => { setSymbol(e.target.value); setError(null) }}
         onKeyDown={e => e.key === 'Enter' && handleAdd()}
         placeholder="Symbol (AAPL, BTC…)"
-        className={clsx(
-          'bg-black border px-2 py-1 text-[11px] text-[#c8c8c8] outline-none w-full',
-          error ? 'border-[#ff0040]' : 'border-[#2a2a2a] focus:border-[#00ff41]'
-        )}
+        aria-label="Symbol"
+        aria-invalid={!!error}
+        className={clsx('field', error && '!border-down')}
         autoFocus
       />
-      {error && (
-        <div className="text-[10px] text-[#ff0040] flex items-center gap-1">
-          <span>✕</span> {error}
-        </div>
-      )}
-      <div className="flex gap-1">
+      {error && <p role="alert" className="text-xs text-down">{error}</p>}
+      <div className="flex gap-1" role="group" aria-label="Typ aktywa">
         {(['stock', 'crypto'] as const).map(t => (
-          <button key={t} onClick={() => setType(t)}
-            className={clsx('flex-1 py-0.5 text-[10px] border transition-colors',
-              type === t
-                ? t === 'stock' ? 'border-[#0077cc] text-[#0099ff]' : 'border-[#00aaaa] text-[#00aaaa]'
-                : 'border-[#222] text-terminal-dim'
-            )}>
-            {t === 'stock' ? 'AKCJA' : 'KRYPTO'}
+          <button key={t} type="button" onClick={() => setType(t)} aria-pressed={type === t} className={clsx('chip flex-1', type === t && 'chip-on')}>
+            {t === 'stock' ? 'Akcja' : 'Krypto'}
           </button>
         ))}
       </div>
-      <div className="flex gap-1">
-        <button onClick={handleAdd} className="flex-1 py-0.5 text-[10px] border border-[#00ff41] text-[#00ff41] hover:bg-[#00ff41] hover:text-black transition-colors">DODAJ</button>
-        <button onClick={() => { setOpen(false); setError(null) }} className="flex-1 py-0.5 text-[10px] border border-[#222] text-terminal-dim hover:border-[#ff0040] hover:text-[#ff0040] transition-colors">ANULUJ</button>
+      <div className="flex gap-2">
+        <button type="button" onClick={handleAdd} className="btn-primary flex-1">Dodaj</button>
+        <button type="button" onClick={() => { setOpen(false); setError(null) }} className="btn flex-1">Anuluj</button>
       </div>
     </div>
   )

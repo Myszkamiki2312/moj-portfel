@@ -29,22 +29,10 @@ export default class ErrorBoundary extends Component<Props, State> {
     if (!this.state.hasError) return this.props.children
 
     return (
-      <div className="flex flex-col items-center justify-center h-full gap-2 p-4 bg-[#080808]">
-        <span className="text-[#ff0040] text-lg">⚠</span>
-        <span className="text-[#ff0040] text-[11px] font-bold">
-          BŁĄD PANELU{this.props.label ? `: ${this.props.label.toUpperCase()}` : ''}
-        </span>
-        {this.state.message && (
-          <span className="text-terminal-dim text-[9px] text-center max-w-[200px] break-words font-mono">
-            {this.state.message}
-          </span>
-        )}
-        <button
-          onClick={() => this.setState({ hasError: false, message: '' })}
-          className="mt-1 border border-[#333] text-terminal-muted px-3 py-0.5 text-[10px] hover:border-[#ff0040] hover:text-[#ff0040] transition-colors"
-        >
-          ↺ Odśwież panel
-        </button>
+      <div role="alert" className="flex flex-col items-center gap-3 rounded-2xl border border-line p-6 text-center">
+        <p className="font-medium">Nie udało się wyświetlić panelu{this.props.label ? `: ${this.props.label}` : ''}</p>
+        {this.state.message && <p className="max-w-full break-words text-xs text-muted">{this.state.message}</p>}
+        <button type="button" onClick={() => this.setState({ hasError: false, message: '' })} className="btn">Spróbuj ponownie</button>
       </div>
     )
   }

@@ -7,8 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: 'Prywatny dashboard finansowy z portfelem, notowaniami i kalendarzem ekonomicznym.',
     start_url: '/',
     display: 'standalone',
-    background_color: '#080808',
-    theme_color: '#080808',
+    background_color: '#ffffff',
+    theme_color: '#ffffff',
     lang: 'pl',
     orientation: 'any',
     icons: [

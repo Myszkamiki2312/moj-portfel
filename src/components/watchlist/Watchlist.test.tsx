@@ -74,7 +74,7 @@ it('saves a GBX position with a manual historical rate and values it once the GB
       }
     })
     expect(container.textContent).toContain('Bieżący: — PLN za 1 pens')
-    const save = [...container.querySelectorAll('button')].find(item => item.textContent?.trim() === 'ZAPISZ')
+    const save = [...container.querySelectorAll('button')].find(item => item.textContent?.trim() === 'Zapisz')
     await act(async () => save?.click())
     expect(useStore.getState().watchlist[0]).toMatchObject({ quantity: 2, avgPrice: 100, purchaseFxRateToPln: 0.04 })
     expect(container.textContent).toContain('Brakuje kursu FX')

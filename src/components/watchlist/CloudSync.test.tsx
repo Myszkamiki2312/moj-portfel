@@ -35,10 +35,10 @@ it('ignores a portfolio download that completes after logout', async () => {
 
   try {
     await act(async () => root.render(<CloudSync />))
-    await click('CHMURA')
-    await click('POBIERZ')
+    await click('Chmura')
+    await click('Pobierz')
     const signal = vi.mocked(pullCloudPortfolio).mock.calls[0][1]
-    await click('WYLOGUJ')
+    await click('Wyloguj')
     expect(signal?.aborted).toBe(true)
 
     await act(async () => reply({ session, state: createPortfolioBackup([], [], 'EUR') }))

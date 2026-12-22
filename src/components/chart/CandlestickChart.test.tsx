@@ -5,18 +5,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OHLCBar } from '@/types'
 import CandlestickChart from './CandlestickChart'
 
-const { areaData, volumeData } = vi.hoisted(() => ({ areaData: vi.fn(), volumeData: vi.fn() }))
+const { areaData, volumeData, markers } = vi.hoisted(() => ({ areaData: vi.fn(), volumeData: vi.fn(), markers: vi.fn() }))
 
-vi.mock('@/lib/store/useStore', () => ({
-  useStore: (select = (state: unknown) => state) =>
-    select({ selectedSymbol: 'BTC', selectedType: 'crypto', watchlist: [], baseCurrency: 'PLN' }),
-}))
+vi.mock('@/lib/store/useStore', () => {
+  // One object, like the real store: a new watchlist per render would re-run the chart effects.
+  const state = { selectedSymbol: 'BTC', selectedType: 'crypto', watchlist: [], baseCurrency: 'PLN' }
+  return { useStore: (select = (value: unknown) => value) => select(state) }
+})
 
 vi.mock('lightweight-charts', () => ({
   ColorType: { Solid: 'solid' },
   CrosshairMode: { Normal: 0 },
   createChart: () => ({
-    addAreaSeries: () => ({ setData: areaData, applyOptions: vi.fn(), setMarkers: vi.fn() }),
+    addAreaSeries: () => ({ setData: areaData, applyOptions: vi.fn(), setMarkers: markers }),
     addHistogramSeries: () => ({ setData: volumeData, priceScale: () => ({ applyOptions: vi.fn() }) }),
     subscribeCrosshairMove: vi.fn(),
     timeScale: () => ({ fitContent: vi.fn() }),
@@ -87,11 +88,24 @@ describe('CandlestickChart', () => {
     expect(volumeData).toHaveBeenLastCalledWith([expect.objectContaining({ time: zero.time, value: 0 })])
   })
 
+  it('marks news that arrived before the chart was created', async () => {
+    const fallback = {
+      '/api/chart?symbol=BTC&type=crypto&days=7': [candle],
+      '/api/news': [{ id: '1', title: 'BTC rises', source: 'Test', url: '#', publishedAt: `${candle.time}T12:00:00Z` }],
+    }
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => Response.json(fallback[url as keyof typeof fallback] ?? [])))
+    await act(async () => {
+      root.render(<SWRConfig value={{ provider: () => new Map(), fallback, revalidateOnMount: false }}><CandlestickChart /></SWRConfig>)
+    })
+
+    await vi.waitFor(() => expect(markers).toHaveBeenLastCalledWith([expect.objectContaining({ time: candle.time })]))
+  })
+
   it('ends at the shared quote and names its currency', async () => {
     const today = new Date().toISOString().slice(0, 10)
     vi.stubGlobal('fetch', vi.fn(async (url: string) => Response.json(
       url.startsWith('/api/chart') ? [{ ...candle, source: 'CoinGecko' }, { ...candle, time: today, source: 'CoinGecko' }]
-        : url.startsWith('/api/prices') ? [{ symbol: 'BTC', type: 'crypto', price: 115, currency: 'USD', quality: 'delayed', source: 'TradingView Scanner — test', lastUpdated: new Date().toISOString() }]
+        : url.startsWith('/api/prices') ? [{ symbol: 'BTC', name: 'Bitcoin', type: 'crypto', price: 115, currency: 'USD', quality: 'delayed', source: 'TradingView Scanner — test', lastUpdated: new Date().toISOString() }]
           : url === '/api/indices' ? [{ symbol: 'USDPLN', name: 'USD/PLN', value: 4, change: 0, pct: 0, quality: 'delayed' }]
             : []
     )))
@@ -102,7 +116,7 @@ describe('CandlestickChart', () => {
     await vi.waitFor(() => expect(areaData).toHaveBeenLastCalledWith([{ time: candle.time, value: 110 }, { time: today, value: 115 }]))
     expect(container.textContent).toContain('115,00USD')
     expect(container.textContent).toContain('≈ 460,00 PLN')
-    expect(container.textContent).toContain('OPÓŹN.')
+    expect(container.textContent).toContain('Opóźnione')
     expect(container.textContent).toContain('CoinGecko + TradingView Scanner')
   })
 })

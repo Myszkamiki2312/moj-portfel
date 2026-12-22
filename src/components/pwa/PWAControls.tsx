@@ -6,7 +6,7 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>
 }
 
-export default function PWAControls({ compact = false }: { compact?: boolean }) {
+export default function PWAControls() {
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null)
 
   useEffect(() => {
@@ -41,12 +41,10 @@ export default function PWAControls({ compact = false }: { compact?: boolean }) 
     <button
       type="button"
       onClick={() => void install()}
-      className={compact
-        ? 'border border-[#00cccc] px-1.5 py-0.5 text-[#00cccc] hover:bg-[#00cccc] hover:text-black'
-        : 'hover:text-[#00cccc] transition-colors cursor-pointer'}
+      className="btn shrink-0 max-sm:hidden"
       title="Zainstaluj dashboard jako aplikację"
     >
-      {compact ? 'INSTALUJ' : 'PWA↓'}
+      Zainstaluj
     </button>
   )
 }

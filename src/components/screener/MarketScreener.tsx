@@ -3,7 +3,8 @@ import { useState } from 'react'
 import useSWR from 'swr'
 import { clsx } from 'clsx'
 import type { ScreenerItem } from '@/types'
-import TerminalCard from '@/components/ui/TerminalCard'
+import Card from '@/components/ui/Card'
+import ChangePill from '@/components/ui/ChangePill'
 import { formatPrice, formatVolume } from '@/lib/utils/formatters'
 import { useStore } from '@/lib/store/useStore'
 import { useWatchlistQuotes } from '@/lib/hooks/useWatchlistQuotes'
@@ -16,16 +17,10 @@ const fetcher = async (url: string) => {
 
 type SortKey = keyof Pick<ScreenerItem, 'symbol' | 'price' | 'change' | 'turnover' | 'rsi' | 'volatility'>
 
-const RSI_COLOR = (rsi: number) =>
-  rsi > 70 ? 'text-[#ff0040] font-bold' : rsi < 30 ? 'text-[#00ff41] font-bold' : 'text-terminal-muted'
-
-const RSI_BAR_COLOR = (rsi: number) =>
-  rsi > 70 ? '#ff0040' : rsi < 30 ? '#00ff41' : '#555'
-
 const TREND_MAP = {
-  bullish: { icon: '▲', label: 'WZROST', color: 'text-[#00ff41]' },
-  bearish: { icon: '▼', label: 'SPADEK', color: 'text-[#ff0040]' },
-  neutral: { icon: '◆', label: 'BOCZNY', color: 'text-terminal-muted' },
+  bullish: { label: 'Wzrost', color: 'text-up' },
+  bearish: { label: 'Spadek', color: 'text-down' },
+  neutral: { label: 'Boczny', color: 'text-muted' },
 }
 
 export default function MarketScreener() {
@@ -61,65 +56,49 @@ export default function MarketScreener() {
   const hasDemoData = data.some(item => item.quality === 'demo')
   const hasDelayedData = data.some(item => item.quality === 'delayed')
 
-  const Th = ({ k, label, right = true, title }: { k: SortKey; label: string; right?: boolean; title?: string }) => (
-    <th className={clsx('px-2 py-1 text-[9px] font-bold uppercase tracking-widest cursor-pointer select-none transition-colors', right ? 'text-right' : 'text-left', sort === k ? 'text-[#ffaa00]' : 'text-terminal-dim hover:text-terminal-text')}
-        title={title}
-        onClick={() => handleSort(k)}>
-      {label}{sort === k ? (dir === 'desc' ? ' ▼' : ' ▲') : ''}
+  const Th = ({ k, label, right = true, title, className }: { k: SortKey; label: string; right?: boolean; title?: string; className?: string }) => (
+    <th aria-sort={sort === k ? (dir === 'desc' ? 'descending' : 'ascending') : undefined} title={title} className={clsx('px-2 py-2 font-normal first:pl-4 last:pr-4', right ? 'text-right' : 'text-left', className)}>
+      <button type="button" onClick={() => handleSort(k)} className={clsx('whitespace-nowrap hover:text-ink', sort === k && 'font-medium text-ink')}>
+        {label}{sort === k ? (dir === 'desc' ? ' ↓' : ' ↑') : ''}
+      </button>
     </th>
   )
 
+  const message = isLoading && !sorted.length ? 'Ładowanie…'
+    : error && !sorted.length ? 'Błąd ładowania danych screenera'
+      : !sorted.length ? 'Brak danych dla wybranego filtra' : undefined
+
   return (
-    <TerminalCard
-      title="Screener rynku"
-      badge={data.length === 0 ? 'ŁADOWANIE' : hasDemoData ? 'CZĘŚĆ DEMO' : hasDelayedData ? 'OPÓŹN.' : 'LIVE'}
-      badgeColor={data.length === 0 ? 'muted' : hasDemoData || hasDelayedData ? 'amber' : 'green'}
-      className="h-full"
+    <Card
+      title="Porównaj aktywa"
+      badge={hasDemoData ? 'Część danych demo' : hasDelayedData ? 'Opóźnione' : undefined}
+      badgeColor="amber"
       action={
-        <div className="flex gap-px">
+        <div className="flex gap-1" role="group" aria-label="Filtr aktywów">
           {(['all', 'stock', 'crypto'] as const).map(f => (
-            <button key={f} onClick={() => setFilter(f)}
-              className={clsx('px-2 py-px text-[9px] border transition-colors',
-                filter === f ? 'border-[#ffaa00] text-[#ffaa00]' : 'border-[#1c1c1c] text-terminal-dim hover:text-terminal-text'
-              )}>
-              {f === 'all' ? 'WSZ.' : f === 'stock' ? 'AKC.' : 'KRY.'}
+            <button key={f} type="button" onClick={() => setFilter(f)} aria-pressed={filter === f} className={clsx('chip', filter === f && 'chip-on')}>
+              {f === 'all' ? 'Wszystkie' : f === 'stock' ? 'Akcje' : 'Krypto'}
             </button>
           ))}
         </div>
       }
     >
-      <div className="overflow-auto h-full">
-        <table className="w-full border-collapse text-[10px]">
-          <thead className="sticky top-0 bg-[#050505] border-b border-[#1c1c1c]">
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse">
+          <thead className="text-xs text-muted">
             <tr>
-              <Th k="symbol" label="Symbol" right={false} />
-              <Th k="price"  label="Cena" />
-              <Th k="change" label="Zm.24h%" />
-              <Th k="turnover" label="Obrót" title="Wartość obrotu, nie liczba sztuk. Krypto: tylko giełda, z której pochodzi cena." />
-              <Th k="rsi"    label="RSI14 (1D)" />
-              <th className="px-2 py-1 text-[9px] text-terminal-dim uppercase tracking-widest text-center">Trend</th>
-              <Th k="volatility" label="Vol.%" />
+              <Th k="symbol" label="Nazwa" right={false} />
+              <Th k="price" label="Cena" />
+              <Th k="change" label="Dzisiaj" />
+              <Th k="turnover" label="Obrót" title="Wartość obrotu, nie liczba sztuk. Krypto: tylko giełda, z której pochodzi cena." className="max-sm:hidden" />
+              <Th k="rsi" label="RSI" title="RSI(14) z zamknięć dziennych. Powyżej 70: wykupienie, poniżej 30: wyprzedanie." className="max-sm:hidden" />
+              <th className="px-2 py-2 text-right font-normal max-sm:hidden">Trend</th>
+              <Th k="volatility" label="Zmienność" title="Zmienność w skali roku" className="max-sm:hidden" />
             </tr>
           </thead>
           <tbody>
-            {isLoading && !sorted.length ? (
-              <tr>
-                <td colSpan={7} className="px-2 py-3 text-center text-terminal-dim text-[10px]">
-                  <span className="blink text-[#00ff41]">█</span> Ładowanie...
-                </td>
-              </tr>
-            ) : error ? (
-              <tr>
-                <td colSpan={7} className="px-2 py-3 text-center text-[10px]">
-                  <span className="text-[#ff0040]">⚠ Błąd ładowania danych screenera</span>
-                </td>
-              </tr>
-            ) : !sorted.length ? (
-              <tr>
-                <td colSpan={7} className="px-2 py-3 text-center text-terminal-dim text-[10px]">
-                  Brak danych dla wybranego filtra
-                </td>
-              </tr>
+            {message ? (
+              <tr><td colSpan={7} className={clsx('px-4 py-6 text-center', error ? 'text-down' : 'text-muted')}>{message}</td></tr>
             ) : sorted.map(item => {
               const trend = TREND_MAP[item.trend] ?? TREND_MAP.neutral
               const isSelected = item.symbol === selectedSymbol
@@ -127,50 +106,23 @@ export default function MarketScreener() {
                 <tr key={item.symbol}
                     onClick={() => setSelectedSymbol(item.symbol, item.type)}
                     title={item.source}
-                    className={clsx('border-b border-[#0d0d0d] cursor-pointer tr-hover', isSelected ? 'bg-[#0d1a0d]' : 'hover:bg-[#0f0f0f]')}>
-                  <td className="px-2 py-1">
-                    <div className="flex items-center gap-1">
-                      {isSelected && <span className="text-[#00ff41] text-[10px] shrink-0">▶</span>}
-                      <span className={clsx('text-[8px] border px-0.5 shrink-0',
-                        item.type === 'crypto' ? 'text-[#00aaaa] border-[#005555]' : 'text-[#0099ff] border-[#003366]'
-                      )}>
-                        {item.type === 'crypto' ? 'C' : 'S'}
-                      </span>
-                      <span className="font-bold text-[#ffaa00]">{item.symbol}</span>
-                    </div>
+                    className={clsx('cursor-pointer border-t border-line transition-colors', isSelected ? 'bg-accent-soft' : 'hover:bg-hover')}>
+                  <td className="py-2.5 pl-4 pr-2">
+                    <button type="button" className="text-left font-medium">{item.name.split(' / ')[0]}</button>
+                    <div className="text-xs text-muted">{item.symbol}</div>
                   </td>
-                  <td className="px-2 py-1 text-right num text-[#c8c8c8]">
-                    {formatPrice(item.price)} <span className="text-[9px] text-terminal-dim">{item.currency}</span>
-                  </td>
-                  <td className={clsx('px-2 py-1 text-right num font-bold', item.change >= 0 ? 'text-[#00ff41]' : 'text-[#ff0040]')}>
-                    {item.change >= 0 ? '+' : ''}{item.change.toFixed(2)}%
-                  </td>
-                  <td className="px-2 py-1 text-right text-terminal-muted num">
-                    {formatVolume(item.turnover)}
-                  </td>
-                  <td className="px-2 py-1 text-right">
-                    <div className={clsx('num', RSI_COLOR(item.rsi))}>
-                      {item.rsi}
-                      {item.rsi > 70 && <span className="text-[8px] ml-0.5" title="Wykupiony">OW</span>}
-                      {item.rsi < 30 && <span className="text-[8px] ml-0.5" title="Wyprzedany">WS</span>}
-                    </div>
-                    {/* RSI mini bar */}
-                    <div className="bar-track w-full mt-0.5">
-                      <div style={{ width: `${item.rsi}%`, background: RSI_BAR_COLOR(item.rsi), height: 2 }} />
-                    </div>
-                  </td>
-                  <td className={clsx('px-2 py-1 text-center text-[10px] font-bold', trend.color)}>
-                    {trend.icon} {trend.label}
-                  </td>
-                  <td className="px-2 py-1 text-right text-terminal-muted num">
-                    {item.volatility}%
-                  </td>
+                  <td className="num whitespace-nowrap px-2 text-right">{formatPrice(item.price)} <span className="text-xs text-muted">{item.currency}</span></td>
+                  <td className="px-2 text-right max-sm:pr-4"><ChangePill percent={item.change} /></td>
+                  <td className="num px-2 text-right text-muted max-sm:hidden">{formatVolume(item.turnover)}</td>
+                  <td className={clsx('num px-2 text-right max-sm:hidden', item.rsi > 70 ? 'text-down' : item.rsi < 30 ? 'text-up' : 'text-muted')}>{item.rsi}</td>
+                  <td className={clsx('px-2 text-right max-sm:hidden', trend.color)}>{trend.label}</td>
+                  <td className="num pl-2 pr-4 text-right text-muted max-sm:hidden">{item.volatility}%</td>
                 </tr>
               )
             })}
           </tbody>
         </table>
       </div>
-    </TerminalCard>
+    </Card>
   )
 }

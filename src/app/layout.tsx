@@ -1,29 +1,33 @@
 import type { Metadata, Viewport } from 'next'
-import { JetBrains_Mono } from 'next/font/google'
+import { Inter } from 'next/font/google'
 import './globals.css'
 
-// Served from our own origin: the CSP does not allow Google's stylesheet.
-const mono = JetBrains_Mono({ subsets: ['latin', 'latin-ext'], variable: '--font-mono' })
+const sans = Inter({ subsets: ['latin', 'latin-ext'], variable: '--font-sans' })
 
 export const metadata: Metadata = {
   title: 'Terminal Rynkowy — dashboard finansowy',
-  description: 'Dashboard finansowy w stylu terminala — akcje, krypto, wiadomości, kalendarz ekonomiczny.',
+  description: 'Prosty dashboard finansowy — akcje, krypto, wiadomości, kalendarz ekonomiczny.',
   manifest: '/manifest.webmanifest',
   icons: { icon: '/icon.svg', apple: '/icon-192.png' },
 }
 
 export const viewport: Viewport = {
-  themeColor: '#080808',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#ffffff' },
+    { media: '(prefers-color-scheme: dark)', color: '#17181b' },
+  ],
 }
+
+// Runs before the first paint, so a dark page never flashes white.
+const THEME_SCRIPT = `try{var t=localStorage.getItem('theme')}catch(e){}
+document.documentElement.dataset.theme=t==='light'||t==='dark'?t:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'`
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    // The page may switch density from the saved preference before hydration ends.
-    <html suppressHydrationWarning lang="pl" className={mono.variable} data-density="comfortable">
-      <body className="bg-terminal-bg text-terminal-text font-mono antialiased">
-        <div className="scanline" aria-hidden="true" />
-        {children}
-      </body>
+    // The script above sets data-theme before hydration.
+    <html lang="pl" className={sans.variable} suppressHydrationWarning>
+      <head><script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} /></head>
+      <body>{children}</body>
     </html>
   )
 }

@@ -68,20 +68,21 @@ export default function PortfolioDataTools({ currencies }: { currencies: Record<
   }
 
   return (
-    <div className="border-t border-[#1c1c1c] px-2 py-1 bg-[#050505] flex flex-wrap items-center gap-1 text-[9px]">
-      <span className="text-terminal-dim mr-auto">DANE PORTFELA</span>
-      <button onClick={exportJson} className="border border-[#333] px-1.5 py-0.5 text-terminal-muted hover:text-[#ffaa00] hover:border-[#ffaa00]">
-        JSON ↓
+    <details className="border-t border-line text-xs">
+      <summary className="cursor-pointer px-4 py-3 font-medium text-muted hover:text-ink">Kopia i eksport danych</summary>
+      <div className="flex flex-wrap items-center gap-2 px-4 pb-4">
+      <button onClick={exportJson} className="btn">
+        Zapisz kopię
       </button>
-      <button onClick={exportCsv} className="border border-[#333] px-1.5 py-0.5 text-terminal-muted hover:text-[#ffaa00] hover:border-[#ffaa00]">
-        CSV ↓
+      <button onClick={exportCsv} className="btn">
+        Eksport CSV
       </button>
-      <button onClick={() => inputRef.current?.click()} className="border border-[#333] px-1.5 py-0.5 text-terminal-muted hover:text-[#00ff41] hover:border-[#00ff41]">
-        JSON ↑
+      <button onClick={() => inputRef.current?.click()} className="btn">
+        Wczytaj kopię
       </button>
       <CloudSync />
       {message && (
-        <span className="basis-full text-[#00cccc] truncate" title={message}>{message}</span>
+        <span className="basis-full truncate text-muted" title={message}>{message}</span>
       )}
       <input
         ref={inputRef}
@@ -90,6 +91,7 @@ export default function PortfolioDataTools({ currencies }: { currencies: Record<
         className="hidden"
         onChange={event => void importJson(event.target.files?.[0])}
       />
-    </div>
+      </div>
+    </details>
   )
 }

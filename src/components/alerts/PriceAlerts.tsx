@@ -6,7 +6,7 @@ import { useStore } from '@/lib/store/useStore'
 import { formatPrice } from '@/lib/utils/formatters'
 import { displayWatchlistPrices, fetchWatchlistPrices, type WatchlistPricesError, watchlistPricesKey, watchlistPricesWarning } from '@/lib/utils/watchlistPrices'
 import type { AssetPrice, PriceAlert } from '@/types'
-import TerminalCard from '@/components/ui/TerminalCard'
+import Card from '@/components/ui/Card'
 import BackgroundAlerts from './BackgroundAlerts'
 
 export default function PriceAlerts() {
@@ -41,125 +41,80 @@ export default function PriceAlerts() {
   const triggered = alerts.filter(a => a.triggered)
 
   return (
-    <TerminalCard
+    <Card
       title="Alerty cenowe"
-      badge={active.length > 0 ? `${active.length} AKTYWNE` : undefined}
-      badgeColor="amber"
-      className="h-full"
+      badge={active.length > 0 ? `Aktywne: ${active.length}` : undefined}
       action={
-        <button
-          onClick={() => { setSymbol(selectedSymbol); setError(null); setOpen(!open) }}
-          className="text-[10px] border border-[#00ff41] text-[#00ff41] px-2 py-0.5 hover:bg-[#00ff41] hover:text-black transition-colors"
-        >
+        <button type="button" onClick={() => { setSymbol(selectedSymbol); setError(null); setOpen(!open) }} aria-expanded={open} className="btn">
           + Alert
         </button>
       }
     >
-      <div className="flex flex-col gap-0 overflow-auto">
-        {pricesWarning && <div role="status" className="px-3 py-1 text-[9px] text-[#ffaa00]">⚠ {pricesWarning}</div>}
-        <BackgroundAlerts quoteCurrencies={quoteCurrencies} />
-        {open && (
-          <div className="border-b border-[#1c1c1c] p-3 flex flex-col gap-2">
-            <div className="flex gap-2">
-              <input
-                value={symbol}
-                onChange={e => { setSymbol(e.target.value); setError(null) }}
-                placeholder="Symbol"
-                className={clsx(
-                  'flex-1 bg-black border px-2 py-1 text-[11px] text-[#c8c8c8] outline-none focus:border-[#00ff41]',
-                  error && !symbol.trim() ? 'border-[#ff0040]' : 'border-[#1c1c1c]'
-                )}
-              />
-              <input
-                value={price}
-                onChange={e => { setPrice(e.target.value); setError(null) }}
-                onKeyDown={e => e.key === 'Enter' && handleAdd()}
-                type="number"
-                placeholder={currency ? `Cena (${currency})` : 'Cena'}
-                aria-label={currency ? `Cena w ${currency}` : 'Cena w walucie notowania'}
-                className={clsx(
-                  'flex-1 bg-black border px-2 py-1 text-[11px] text-[#c8c8c8] outline-none focus:border-[#00ff41]',
-                  error && symbol.trim() ? 'border-[#ff0040]' : 'border-[#1c1c1c]'
-                )}
-              />
-            </div>
-            <div className="text-[10px] text-terminal-muted">
-              {currency ? `Próg w walucie notowania (${currency})` : 'Próg w walucie notowania. Kod waluty pojawi się po pobraniu kursu.'}
-            </div>
-            {error && (
-              <div className="text-[10px] text-[#ff0040] flex items-center gap-1">
-                <span>✕</span> {error}
-              </div>
-            )}
-            <div className="flex gap-2">
-              {(['above', 'below'] as const).map(d => (
-                <button
-                  key={d}
-                  onClick={() => setDirection(d)}
-                  className={clsx(
-                    'flex-1 py-0.5 text-[10px] border transition-colors',
-                    direction === d
-                      ? d === 'above'
-                        ? 'border-[#00ff41] text-[#00ff41]'
-                        : 'border-[#ff0040] text-[#ff0040]'
-                      : 'border-[#1c1c1c] text-terminal-dim'
-                  )}
-                >
-                  {d === 'above' ? '▲ Powyżej' : '▼ Poniżej'}
-                </button>
-              ))}
-            </div>
-            <div className="flex gap-2">
-              <button onClick={handleAdd} className="flex-1 py-0.5 text-[10px] border border-[#00ff41] text-[#00ff41] hover:bg-[#00ff41] hover:text-black transition-colors">
-                Utwórz
-              </button>
-              <button onClick={() => { setOpen(false); setError(null) }} className="flex-1 py-0.5 text-[10px] border border-[#1c1c1c] text-terminal-dim hover:border-[#ff0040] hover:text-[#ff0040] transition-colors">
-                Anuluj
-              </button>
-            </div>
+      {pricesWarning && <p role="status" className="px-4 py-2 text-xs text-warn">⚠ {pricesWarning}</p>}
+      {open && (
+        <div className="flex flex-col gap-3 border-t border-line p-4">
+          <div className="flex gap-2">
+            <input
+              value={symbol}
+              onChange={e => { setSymbol(e.target.value); setError(null) }}
+              placeholder="Symbol"
+              aria-label="Symbol"
+              className={clsx('field', error && !symbol.trim() && '!border-down')}
+            />
+            <input
+              value={price}
+              onChange={e => { setPrice(e.target.value); setError(null) }}
+              onKeyDown={e => e.key === 'Enter' && handleAdd()}
+              type="number"
+              placeholder={currency ? `Cena (${currency})` : 'Cena'}
+              aria-label={currency ? `Cena w ${currency}` : 'Cena w walucie notowania'}
+              className={clsx('field', error && symbol.trim() && '!border-down')}
+            />
           </div>
-        )}
-
-        {active.length === 0 && triggered.length === 0 && !open && (
-          <div className="p-3 text-terminal-dim text-[11px]">Brak alertów. Dodaj pierwszy alert.</div>
-        )}
-
-        {active.length > 0 && (
-          <div>
-            <div className="px-3 py-1 text-[10px] text-[#ffaa00] uppercase tracking-widest border-b border-[#1c1c1c]">
-              Aktywne
-            </div>
-            {active.map(alert => (
-              <AlertRow
-                key={alert.id}
-                alert={alert}
-                currency={alert.currency ?? quoteCurrencies[alert.symbol]}
-                onRemove={removeAlert}
-                missingFromWatchlist={!watchlist.some(w => w.symbol === alert.symbol)}
-                background={backgroundAlertIds.includes(alert.id) ? 'active' : pendingBackgroundAlertIds.includes(alert.id) ? 'pending' : undefined}
-              />
+          {!currency && <p className="text-xs text-muted">Próg w walucie notowania. Kod waluty pojawi się po pobraniu kursu.</p>}
+          {error && <p role="alert" className="text-xs text-down">{error}</p>}
+          <div className="flex gap-1" role="group" aria-label="Kierunek">
+            {(['above', 'below'] as const).map(d => (
+              <button key={d} type="button" onClick={() => setDirection(d)} aria-pressed={direction === d} className={clsx('chip flex-1', direction === d && 'chip-on')}>
+                {d === 'above' ? '↑ Powyżej' : '↓ Poniżej'}
+              </button>
             ))}
           </div>
-        )}
-
-        {triggered.length > 0 && (
-          <div>
-            <div className="px-3 py-1 text-[10px] text-terminal-dim uppercase tracking-widest border-b border-[#1c1c1c] flex items-center justify-between">
-              <span>Wyzwolone</span>
-              <button
-                onClick={clearTriggeredAlerts}
-                className="text-[9px] text-terminal-dim hover:text-[#ff0040] transition-colors"
-              >
-                wyczyść
-              </button>
-            </div>
-            {triggered.map(alert => (
-              <AlertRow key={alert.id} alert={alert} currency={alert.currency ?? quoteCurrencies[alert.symbol]} onRemove={removeAlert} />
-            ))}
+          <div className="flex gap-2">
+            <button type="button" onClick={handleAdd} className="btn-primary flex-1">Utwórz</button>
+            <button type="button" onClick={() => { setOpen(false); setError(null) }} className="btn flex-1">Anuluj</button>
           </div>
-        )}
-      </div>
-    </TerminalCard>
+        </div>
+      )}
+
+      {active.length === 0 && triggered.length === 0 && !open && (
+        <p className="px-4 pb-4 text-muted">Dostaniesz powiadomienie, gdy cena przekroczy ustawiony próg.</p>
+      )}
+
+      {active.map(alert => (
+        <AlertRow
+          key={alert.id}
+          alert={alert}
+          currency={alert.currency ?? quoteCurrencies[alert.symbol]}
+          onRemove={removeAlert}
+          missingFromWatchlist={!watchlist.some(w => w.symbol === alert.symbol)}
+          background={backgroundAlertIds.includes(alert.id) ? 'active' : pendingBackgroundAlertIds.includes(alert.id) ? 'pending' : undefined}
+        />
+      ))}
+
+      {triggered.length > 0 && (
+        <>
+          <div className="flex items-center justify-between border-t border-line bg-hover px-4 py-1.5 text-xs">
+            <span className="font-medium">Wyzwolone</span>
+            <button type="button" onClick={clearTriggeredAlerts} className="text-muted hover:text-down">Wyczyść</button>
+          </div>
+          {triggered.map(alert => (
+            <AlertRow key={alert.id} alert={alert} currency={alert.currency ?? quoteCurrencies[alert.symbol]} onRemove={removeAlert} />
+          ))}
+        </>
+      )}
+      <BackgroundAlerts quoteCurrencies={quoteCurrencies} />
+    </Card>
   )
 }
 
@@ -177,36 +132,26 @@ function AlertRow({
   missingFromWatchlist?: boolean
 }) {
   return (
-    <div className={clsx(
-      'flex flex-col px-3 py-2 border-b border-[#1c1c1c] text-[11px] group hover:bg-[#111] transition-colors',
-      alert.triggered && 'opacity-60'
-    )}>
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <span className="font-bold text-[#ffaa00]">{alert.symbol}</span>
-          <span className={alert.direction === 'above' ? 'text-[#00ff41]' : 'text-[#ff0040]'}>
-            {alert.direction === 'above' ? '▲' : '▼'}
-          </span>
-          <span className="text-[#c8c8c8]">{formatPrice(alert.targetPrice)}{currency ? ` ${currency}` : ''}</span>
-          {background && <span className="shrink-0 text-[9px] text-[#ffaa00]">{background === 'active' ? 'W TLE' : 'OCZEKUJE'}</span>}
-          {alert.triggered && (
-            <span className="text-[#ffaa00] text-[9px] border border-[#ffaa00] px-1">WYZWOLONY</span>
-          )}
+    <div className="border-t border-line px-4 py-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <div className={clsx('flex min-w-0 flex-wrap items-baseline gap-x-2', alert.triggered && 'text-muted')}>
+          <span className="font-medium">{alert.symbol}</span>
+          <span className="num">{alert.direction === 'above' ? 'powyżej' : 'poniżej'} {formatPrice(alert.targetPrice)}{currency ? ` ${currency}` : ''}</span>
+          {background && <span className="text-xs text-accent">{background === 'active' ? 'W tle' : 'Oczekuje'}</span>}
         </div>
         <button
+          type="button"
           onClick={() => onRemove(alert.id)}
           disabled={!!background}
           title={background ? 'Zatrzymaj alerty w tle lub potwierdź ich stan przed usunięciem.' : 'Usuń alert'}
           aria-label={`Usuń alert ${alert.symbol}`}
-          className="text-terminal-dim opacity-0 group-hover:opacity-100 hover:text-[#ff0040] transition-opacity text-[10px] disabled:opacity-40"
+          className="rounded px-1.5 text-muted hover:text-down disabled:opacity-40"
         >
           ✕
         </button>
       </div>
       {missingFromWatchlist && !alert.triggered && !background && (
-        <div className="text-[9px] text-[#ff6600] mt-0.5">
-          ⚠ Dodaj {alert.symbol} do watchlisty by monitorować
-        </div>
+        <p className="mt-0.5 text-xs text-warn">⚠ Dodaj {alert.symbol} do obserwowanych, by monitorować cenę</p>
       )}
     </div>
   )

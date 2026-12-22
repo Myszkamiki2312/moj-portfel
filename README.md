@@ -1,6 +1,6 @@
 # Terminal Rynkowy
 
-Finansowy dashboard inspirowany terminalami rynkowymi — Next.js 15, TypeScript, Tailwind CSS. Ciemny styl terminalowy, jawne oznaczenia jakości danych (`LIVE`, `OPÓŹNIONE`, `DEMO`) oraz bezkluczowe źródła z bezpiecznym fallbackiem demonstracyjnym.
+Prosty dashboard finansowy — Next.js 15, TypeScript, Tailwind CSS. Jasny i ciemny motyw, jawne oznaczenia jakości danych (na żywo, opóźnione, demo) oraz bezkluczowe źródła z bezpiecznym fallbackiem demonstracyjnym.
 
 ---
 
@@ -26,19 +26,17 @@ Finansowy dashboard inspirowany terminalami rynkowymi — Next.js 15, TypeScript
 |-------|------|
 | **Portfel wielowalutowy** | Pozycje PLN/USD/EUR, historyczny kurs FX zakupu, wynik i P&L w wybranej walucie bazowej |
 | **Watchlista** | Lista obserwowanych aktywów (akcje + krypto), edytowalna, flash przy zmianie ceny |
-| **Wykres** | TradingView Lightweight Charts (Area), timeframe 1M/3M/6M/1Y, OHLC nagłówek |
-| **Ticker tape** | Scrollujący pasek cen u góry ekranu, auto-odświeżanie 30 s |
+| **Wykres** | TradingView Lightweight Charts (Area), zakresy 7D/1M/3M/6M/1R, cena, statystyki dnia i znaczniki wiadomości |
 | **Wiadomości** | Nagłówki rynkowe z RSS (Bankier, Money.pl, WSJ, Yahoo), filtr watchlisty, fallback mock |
-| **Pasek newsów** | Scrollujące nagłówki na dole ekranu |
 | **Kalendarz ekonomiczny** | Wydarzenia TradingView, polskie nazwy, filtry kraju i ważności + wyraźny fallback DEMO |
 | **Alerty cenowe** | Alerty powyżej/poniżej ceny, persystentne w localStorage |
 | **AI Podsumowanie** | Analiza sentymentu uziemiona w bieżącym snapshotcie cen lub jawne podsumowanie regułowe; sektory liczone z notowań ETF-ów SPDR |
-| **Screener rynku** | Tabela z wartością obrotu, RSI(14), mini-bar RSI, trendem, zmiennością |
-| **Przegląd rynku** | Indeksy globalne, dominacja BTC, Indeks Strachu & Chciwości |
-| **Status bar** | 8 indeksów rynkowych, 4 zegary stref czasowych, status giełdy |
-| **Panel skrótów** | Modal `?` z listą skrótów klawiszowych |
-| **Pasek funkcyjny** | F1–F8 powiększa panel na cały obszar roboczy, ponowne naciśnięcie lub ESC przywraca układ |
-| **Tryb kompaktowy** | Pionowy układ z nawigacją dla telefonów, tabletów i wąskich okien |
+| **Screener rynku** | Tabela z wartością obrotu, RSI(14), trendem i zmiennością |
+| **Rynek krypto** | Dominacja BTC, kapitalizacja, Indeks Strachu i Chciwości |
+| **Pasek rynków** | Indeksy, waluty i surowce oraz status giełdy NYSE |
+| **Wyszukiwarka** | Otwiera wykres dowolnego symbolu; przycisk „Obserwuj” dodaje go do listy |
+| **Motyw** | Jasny lub ciemny, domyślnie zgodny z systemem |
+| **Układ mobilny** | Jedna kolumna: wykres, obserwowane, alerty, wiadomości |
 | **Kopie portfela** | Eksport JSON/CSV, walidowany import JSON i opcjonalna synchronizacja przez Supabase |
 | **PWA** | Instalacja na telefonie/komputerze, shell offline i powiadomienia alertów przez service worker |
 
@@ -505,10 +503,10 @@ bloomberg-dashboard/
 ├── tailwind.config.ts
 └── src/
     ├── app/
-    │   ├── globals.css       # CRT efekty, animacje, kolory
+    │   ├── globals.css       # Kolory obu motywów i wspólne klasy
     │   ├── layout.tsx
     │   ├── manifest.ts       # Manifest instalowalnej aplikacji PWA
-    │   ├── page.tsx          # Główny dashboard + obsługa skrótów
+    │   ├── page.tsx          # Układ strony
     │   └── api/
     │       ├── prices/       # GET /api/prices?symbols=BTC:crypto,AAPL:stock
     │       ├── chart/        # GET /api/chart?symbol=BTC&type=crypto&days=90
@@ -518,12 +516,10 @@ bloomberg-dashboard/
     │       └── ai-summary/   # GET /api/ai-summary — Claude/OpenAI/mock
     ├── components/
     │   ├── ui/
-    │   │   ├── TerminalCard.tsx     # Kontener panelu z nagłówkiem
-    │   │   ├── StatusBar.tsx        # Górny pasek z indeksami i zegarami
-    │   │   ├── Ticker.tsx           # Scrollujące ceny
-    │   │   ├── NewsTickerBar.tsx    # Scrollujące nagłówki newsów
-    │   │   ├── FunctionBar.tsx      # Dolny pasek F1–F8
-    │   │   └── KeyboardShortcuts.tsx# Modal skrótów (klawisz ?)
+    │   │   ├── Card.tsx             # Karta z nagłówkiem
+    │   │   ├── ChangePill.tsx       # Zmiana procentowa
+    │   │   ├── Header.tsx           # Wyszukiwarka i przełącznik motywu
+    │   │   └── SymbolSearch.tsx     # Wyszukiwarka symboli
     │   ├── watchlist/Watchlist.tsx  # Portfel, FX, pozycje i P&L
     │   ├── watchlist/PortfolioDataTools.tsx # Import/eksport
     │   ├── watchlist/CloudSync.tsx  # Logowanie i synchronizacja Supabase
@@ -534,7 +530,8 @@ bloomberg-dashboard/
     │   ├── alerts/PriceAlerts.tsx
     │   ├── ai/AIMarketSummary.tsx
     │   ├── screener/MarketScreener.tsx
-    │   └── market/MarketOverview.tsx
+    │   ├── market/MarketStrip.tsx   # Indeksy, waluty i surowce
+    │   └── market/MarketOverview.tsx # Rynek krypto
     ├── lib/
     │   ├── adapters/
     │   │   ├── tradingview.ts # Bieżące kursy z nieoficjalnego scannera

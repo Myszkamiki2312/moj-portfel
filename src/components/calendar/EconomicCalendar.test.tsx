@@ -29,9 +29,9 @@ function renderCalendar(data: EconomicEvent[] | undefined, error?: Error): HTMLD
 
 describe('EconomicCalendar', () => {
   it.each([
-    ['delayed', 'OPÓŹNIONE'],
-    ['demo', 'DEMO'],
-    ['live', 'BIEŻĄCE'],
+    ['delayed', 'Opóźnione'],
+    ['demo', 'Dane demo'],
+    ['live', 'Bieżące'],
   ] as const)('shows the %s status and polls every 15 minutes', (quality, badge) => {
     const { innerHTML } = renderCalendar([{ ...event, quality }])
 
@@ -50,16 +50,16 @@ describe('EconomicCalendar', () => {
   it('shows a load error when there are no cached events', () => {
     const panel = renderCalendar(undefined, new Error('HTTP 503'))
     expect(panel.textContent).toContain('Błąd ładowania kalendarza')
-    expect(panel.textContent).not.toContain('ŁADOWANIE')
+    expect(panel.textContent).not.toContain('Ładowanie')
   })
 
   it.each([
-    ['0,2%', '0%', 'text-[#00ff41]'],
-    ['−0,2%', '0%', 'text-[#ff0040]'],
-    ['0,0%', '0%', 'text-[#c8c8c8]'],
-    ['$1\u00a0234,2M', '$1\u00a0234,1M', 'text-[#00ff41]'],
-    ['0.2%', '0.5%', 'text-[#ff0040]'],
-    ['0,2%', '—', 'text-[#c8c8c8]'],
+    ['0,2%', '0%', 'text-up'],
+    ['−0,2%', '0%', 'text-down'],
+    ['0,0%', '0%', 'text-ink'],
+    ['$1\u00a0234,2M', '$1\u00a0234,1M', 'text-up'],
+    ['0.2%', '0.5%', 'text-down'],
+    ['0,2%', '—', 'text-ink'],
   ])('colors the actual value %s compared with forecast %s', (actual, forecast, color) => {
     const panel = renderCalendar([{ ...event, actual, forecast }])
     const reading = [...panel.querySelectorAll('span')].find(span => span.textContent === actual)

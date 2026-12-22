@@ -4,7 +4,6 @@ import { SWRConfig, useSWRConfig } from 'swr'
 import { expect, it, vi } from 'vitest'
 import { useStore } from '@/lib/store/useStore'
 import Watchlist from '@/components/watchlist/Watchlist'
-import Ticker from '@/components/ui/Ticker'
 import type { AssetPrice } from '@/types'
 import { watchlistPricesKey } from '@/lib/utils/watchlistPrices'
 import PriceAlerts from './PriceAlerts'
@@ -75,19 +74,19 @@ it('shows partial batches, keeps the full cache intact and triggers alerts only 
     const { cache, mutate } = useSWRConfig()
     refresh = () => mutate(key)
     readCache = () => cache.get(key)?.data
-    return <><div id="ticker"><Ticker /></div><PriceAlerts /><Watchlist /></>
+    return <><PriceAlerts /><div id="watchlist"><Watchlist /></div></>
   }
 
   const container = document.createElement('div')
   const root = createRoot(container)
   try {
     await act(async () => root.render(<SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false }}><Panels /></SWRConfig>))
-    const ticker = container.querySelector('#ticker')!
-    const hasSymbol = (symbol: string) => [...ticker.querySelectorAll('span')].some(item => item.textContent === symbol)
-    expect(ticker.textContent).toContain('Niepełne odświeżenie cen')
+    const list = container.querySelector('#watchlist')!
+    const hasSymbol = (symbol: string) => list.querySelector(`[data-symbol="${symbol}"]`)?.textContent?.includes('—') === false
+    expect(list.textContent).toContain('Niepełne odświeżenie cen')
     expect(hasSymbol('STOCK101')).toBe(true)
     expect(hasSymbol('STOCK51')).toBe(false)
-    expect(container.textContent?.match(/Niepełne odświeżenie cen/g)).toHaveLength(3)
+    expect(container.textContent?.match(/Niepełne odświeżenie cen/g)).toHaveLength(2)
     expect(readCache()).toBeUndefined()
     expect(useStore.getState().alerts[0]).toMatchObject({ symbol: 'STOCK101', triggered: true })
 
@@ -95,14 +94,14 @@ it('shows partial batches, keeps the full cache intact and triggers alerts only 
     await act(async () => { await refresh() })
     expect(readCache()).toHaveLength(101)
     expect(hasSymbol('STOCK51')).toBe(true)
-    expect(ticker.textContent).not.toContain('Niepełne odświeżenie cen')
+    expect(list.textContent).not.toContain('Niepełne odświeżenie cen')
 
     completed = false
     refreshAfterCache = true
     await act(async () => { await refresh() })
-    expect(ticker.textContent).toContain('Niepełne odświeżenie cen')
+    expect(list.textContent).toContain('Niepełne odświeżenie cen')
     expect(hasSymbol('STOCK51')).toBe(true)
-    expect(ticker.textContent).toContain('25,0000')
+    expect(list.textContent).toContain('25,0000')
     expect(readCache()?.find(item => item.symbol === 'STOCK51')).toMatchObject({ price: 33, lastUpdated: initialTime })
     expect(readCache()?.[0]).toMatchObject({ price: 10, lastUpdated: initialTime })
     await act(async () => {
@@ -121,7 +120,7 @@ it('shows partial batches, keeps the full cache intact and triggers alerts only 
   }
 })
 
-it('replaces the ticker loading status with an error when no batch is available', async () => {
+it('replaces the watchlist loading status with an error when no batch is available', async () => {
   const original = useStore.getState()
   useStore.setState({ watchlist: [{ symbol: 'CDR.WA', name: 'CD Projekt', type: 'stock' }] })
   vi.stubGlobal('React', React)
@@ -130,9 +129,9 @@ it('replaces the ticker loading status with an error when no batch is available'
   const container = document.createElement('div')
   const root = createRoot(container)
   try {
-    await act(async () => root.render(<SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false }}><Ticker /></SWRConfig>))
+    await act(async () => root.render(<SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false }}><Watchlist /></SWRConfig>))
     expect(container.textContent).toContain('Błąd odświeżania cen')
-    expect(container.textContent).not.toContain('Wczytywanie danych rynkowych')
+    expect(container.textContent).not.toContain('Ładowanie')
   } finally {
     await act(async () => root.unmount())
     useStore.setState(original)

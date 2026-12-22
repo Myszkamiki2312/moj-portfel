@@ -196,30 +196,30 @@ export default function BackgroundAlerts({ quoteCurrencies }: { quoteCurrencies:
   const needsSave = status?.paired && (activeIds.length !== selected.length || selected.some(alert => !activeIds.includes(alert.id)))
 
   return (
-    <details className="border-b border-[#1c1c1c] px-3 py-1 text-[10px] text-[#aaa]">
-      <summary className="cursor-pointer text-[#ffaa00]">Alerty w tle{status?.paired ? ` (${activeIds.length})` : ''}</summary>
-      <div className="flex flex-col gap-1 py-1">
+    <details className="border-t border-line px-4 py-3 text-xs text-muted">
+      <summary className="cursor-pointer font-medium hover:text-ink">Alerty w tle{status?.paired ? ` (${activeIds.length})` : ''}</summary>
+      <div className="flex flex-col gap-2 pt-3">
         {statusError ? <p>Nie można sprawdzić stanu alertów w tle.</p> : !status ? <p>Sprawdzanie stanu alertów w tle…</p> : !status.available ? (
           <p>Monitorowanie w tle jest niedostępne.</p>
         ) : (
           <>
             <p>Serwer sprawdza zapisane alerty, kiedy dashboard jest zamknięty. Powiadomienia trafiają na sparowane urządzenie.</p>
             {pushSupported === false && <p>Web Push jest niedostępny w tym widoku. Na iPhonie dodaj dashboard do ekranu początkowego i otwórz go stamtąd.</p>}
-            {!status.paired && <label className="flex items-center gap-2">Kod parowania<input ref={pairingInput} type="password" autoComplete="off" className="min-w-0 flex-1 border border-[#333] bg-black px-1 text-[#ddd]" /></label>}
+            {!status.paired && <label className="flex items-center gap-2">Kod parowania<input ref={pairingInput} type="password" autoComplete="off" className="field flex-1" /></label>}
             <p>Gotowe do zapisu: {selected.length}. Do tła trafiają aktywne alerty z walutą i symbolem z watchlisty.</p>
             {eligible.length > MAX_BACKGROUND_ALERTS && <p>Monitorowanie w tle obejmie pierwsze {MAX_BACKGROUND_ALERTS} kwalifikujących się alertów.</p>}
             {needsSave && <p>Zapisz zmiany, aby zaktualizować listę monitorowaną przez serwer.</p>}
             <div className="flex flex-wrap gap-2">
-              <button type="button" disabled={busy || !pushManager || !pushKey(status.publicKey) || !eligible.length} onClick={() => void save()} className="border border-[#00cc77] px-2 py-0.5 text-[#00cc77] disabled:opacity-40">
+              <button type="button" disabled={busy || !pushManager || !pushKey(status.publicKey) || !eligible.length} onClick={() => void save()} className="btn-primary">
                 {status.paired ? 'Zapisz alerty w tle' : 'Sparuj i zapisz alerty'}
               </button>
-              {status.paired && <button type="button" disabled={busy} onClick={() => void stop()} className="border border-[#888] px-2 py-0.5 disabled:opacity-40">Zatrzymaj alerty w tle</button>}
+              {status.paired && <button type="button" disabled={busy} onClick={() => void stop()} className="btn">Zatrzymaj alerty w tle</button>}
             </div>
-            {status.deliveryError && <p className="text-[#ffaa00]">Usługa zgłosiła problem z dostarczeniem powiadomienia. Zatrzymaj alerty w tle i zapisz je ponownie, aby odnowić parowanie.</p>}
+            {status.deliveryError && <p className="text-warn">Usługa zgłosiła problem z dostarczeniem powiadomienia. Zatrzymaj alerty w tle i zapisz je ponownie, aby odnowić parowanie.</p>}
           </>
         )}
-        {pendingIds.length > 0 && <p className="text-[#ffaa00]">Część alertów czeka na potwierdzenie serwera.</p>}
-        {(statusError || pendingIds.length > 0) && <button type="button" disabled={busy} onClick={() => void refresh()} className="self-start border border-[#888] px-2 py-0.5 disabled:opacity-40">Odśwież stan alertów</button>}
+        {pendingIds.length > 0 && <p className="text-warn">Część alertów czeka na potwierdzenie serwera.</p>}
+        {(statusError || pendingIds.length > 0) && <button type="button" disabled={busy} onClick={() => void refresh()} className="btn self-start">Odśwież stan alertów</button>}
         {message && <p role="status">{message}</p>}
       </div>
     </details>

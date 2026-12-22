@@ -3,7 +3,7 @@ import { useState } from 'react'
 import useSWR from 'swr'
 import { clsx } from 'clsx'
 import type { EconomicEvent } from '@/types'
-import TerminalCard from '@/components/ui/TerminalCard'
+import Card from '@/components/ui/Card'
 import { formatDate } from '@/lib/utils/formatters'
 import { SkeletonBlock } from '@/components/ui/Skeleton'
 
@@ -26,9 +26,9 @@ const fetcher = async (url: string) => {
 }
 
 const IMPORTANCE_CONFIG = {
-  high: { label: '●●●', color: 'text-[#ff0040]' },
-  medium: { label: '●●○', color: 'text-[#ffaa00]' },
-  low: { label: '●○○', color: 'text-terminal-dim' },
+  high: { label: 'Wysoka', dots: 3 },
+  medium: { label: 'Średnia', dots: 2 },
+  low: { label: 'Niska', dots: 1 },
 }
 
 const COUNTRY_LABELS: Record<string, string> = {
@@ -48,8 +48,8 @@ function parseCalendarValue(value?: string): number {
 function readingColor(event: EconomicEvent): string {
   const actual = parseCalendarValue(event.actual)
   const forecast = parseCalendarValue(event.forecast)
-  if (!Number.isFinite(actual) || !Number.isFinite(forecast) || actual === forecast) return 'text-[#c8c8c8]'
-  return actual > forecast ? 'text-[#00ff41]' : 'text-[#ff0040]'
+  if (!Number.isFinite(actual) || !Number.isFinite(forecast) || actual === forecast) return 'text-ink'
+  return actual > forecast ? 'text-up' : 'text-down'
 }
 
 export default function EconomicCalendar() {
@@ -78,28 +78,15 @@ export default function EconomicCalendar() {
   const hasDelayedData = events.some(event => event.quality === 'delayed')
   const hasEvents = events.length > 0
   const loadFailed = Boolean(error && !hasEvents)
-  const calendarBadge = loadFailed ? 'BŁĄD' : hasDemoData ? 'DEMO' : hasDelayedData ? 'OPÓŹNIONE' : hasEvents ? 'BIEŻĄCE' : 'ŁADOWANIE'
+  const calendarBadge = loadFailed ? 'Błąd' : hasDemoData ? 'Dane demo' : hasDelayedData ? 'Opóźnione' : hasEvents ? 'Bieżące' : 'Ładowanie'
 
   return (
-    <TerminalCard
-      title="Kalendarz ekonomiczny"
-      badge={calendarBadge}
-      badgeColor={loadFailed ? 'red' : hasDemoData || !hasEvents ? 'muted' : hasDelayedData ? 'amber' : 'cyan'}
-      className="h-full"
-    >
-      <div className={clsx(
-        'px-3 py-1 border-b border-[#1c1c1c] text-[9px]',
-        hasDemoData ? 'text-[#ffaa00]' : 'text-terminal-dim'
-      )}>
-        {hasDemoData
-          ? 'Fallback demonstracyjny · harmonogram nie jest aktualnym kalendarzem'
-          : `TradingView Economic Calendar — nieoficjalne · czas Europe/Warsaw · aktualizacja co ${REFRESH_MINUTES} min`}
-      </div>
-      <div className="flex items-center gap-1 px-2 py-1 border-b border-[#1c1c1c] bg-[#050505] text-[9px]">
+    <Card title="Kalendarz ekonomiczny" badge={calendarBadge} badgeColor={loadFailed ? 'red' : hasDemoData ? 'amber' : 'muted'}>
+      <div className="flex flex-wrap items-center gap-1 px-4 pb-3">
         <select
           value={countryFilter}
           onChange={event => setCountryFilter(event.target.value)}
-          className="bg-black border border-[#2a2a2a] text-terminal-muted px-1 py-0.5 outline-none focus:border-[#ffaa00] max-w-32"
+          className="mr-1 rounded-full border border-line bg-page px-3 py-1 text-xs"
           aria-label="Filtr kraju"
         >
           <option value="ALL">Wszystkie kraje</option>
@@ -112,98 +99,63 @@ export default function EconomicCalendar() {
             key={importance}
             type="button"
             onClick={() => setImportanceFilter(importance)}
-            className={clsx(
-              'border px-1.5 py-0.5 transition-colors',
-              importanceFilter === importance
-                ? 'border-[#ffaa00] text-[#ffaa00]'
-                : 'border-[#222] text-terminal-dim hover:text-terminal-text'
-            )}
             aria-pressed={importanceFilter === importance}
+            title={importance === 'all' ? undefined : 'Ważność wydarzenia'}
+            className={clsx('chip', importanceFilter === importance && 'chip-on')}
           >
-            {importance === 'all' ? 'WSZ.' : IMPORTANCE_CONFIG[importance].label}
+            {importance === 'all' ? 'Wszystkie' : IMPORTANCE_CONFIG[importance].label}
           </button>
         ))}
-        <span className="text-terminal-dim ml-auto">{visibleEvents.length}/{events.length}</span>
       </div>
       {error && (
-        <div role="status" className={clsx(
-          'px-3 py-2 text-[10px]',
-          hasEvents ? 'text-[#ffaa00]' : 'text-center text-[#ff0040]'
-        )}>
+        <p role="status" className={clsx('px-4 pb-3 text-xs', hasEvents ? 'text-warn' : 'text-down')}>
           {hasEvents && !hasDemoData
             ? '⚠ Błąd odświeżania kalendarza · ostatnio pobrane wydarzenia'
             : '⚠ Błąd ładowania kalendarza'}
-        </div>
+        </p>
       )}
       {loadFailed ? null : isLoading && !hasEvents ? (
-        <SkeletonBlock rows={6} cols={3} />
+        <SkeletonBlock rows={6} />
       ) : visibleEvents.length === 0 ? (
-        <div className="p-3 text-terminal-dim text-[11px]">Brak wydarzeń dla wybranych filtrów.</div>
+        <p className="px-4 pb-4 text-muted">Brak wydarzeń dla wybranych filtrów.</p>
       ) : (
-      <div className="flex flex-col divide-y divide-[#1c1c1c]">
-        {sortedDays.map(([date, dayEvents]) => (
-          <div key={date}>
-            <div className="px-3 py-1 bg-black text-[10px] text-[#ffaa00] font-bold uppercase tracking-widest sticky top-0">
-              {formatDate(date)}
+        <div className="max-h-[420px] overflow-y-auto border-t border-line" tabIndex={0} role="group" aria-label="Wydarzenia">
+          {sortedDays.map(([date, dayEvents]) => (
+            <div key={date}>
+              <h3 className="sticky top-0 bg-hover px-4 py-1.5 text-xs font-medium">{formatDate(date)}</h3>
+              <ul className="divide-y divide-line">
+                {dayEvents.map(event => {
+                  const importance = IMPORTANCE_CONFIG[event.importance] ?? IMPORTANCE_CONFIG.low
+                  return (
+                    <li key={event.id} title={event.source} className="flex gap-3 px-4 py-2.5">
+                      <span className="num w-10 shrink-0 text-xs leading-5 text-muted">{event.time}</span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <span>{event.flag} {event.event}</span>
+                          <span role="img" aria-label={`Ważność: ${importance.label.toLowerCase()}`} className="flex shrink-0 gap-0.5 pt-1.5">
+                            {[1, 2, 3].map(dot => <span key={dot} className={clsx('h-1.5 w-1.5 rounded-full', dot <= importance.dots ? 'bg-ink' : 'bg-line')} />)}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted">
+                          {event.actual != null && <span>Odczyt: <span className={clsx('font-medium', readingColor(event))}>{event.actual}</span></span>}
+                          {event.forecast && <span>Prognoza: <span className="text-ink">{event.forecast}</span></span>}
+                          {event.previous && <span>Poprzednio: <span className="text-ink">{event.previous}</span></span>}
+                          {event.sourceUrl && <a href={event.sourceUrl} target="_blank" rel="noopener noreferrer" className="hover:text-accent">Źródło ↗</a>}
+                        </div>
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
             </div>
-            {dayEvents.map(event => {
-              const imp = IMPORTANCE_CONFIG[event.importance] ?? IMPORTANCE_CONFIG.low
-              const hasActual = event.actual != null
-              return (
-                <div
-                  key={event.id}
-                  className="px-3 py-1.5 hover:bg-[#111] transition-colors"
-                  title={event.source}
-                >
-                  <div className="flex items-start gap-2">
-                    <span className={clsx('text-[10px] font-mono shrink-0 mt-0.5', imp.color)}>
-                      {imp.label}
-                    </span>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1.5 mb-0.5">
-                        <span className="text-[11px]">{event.flag}</span>
-                        <span className="text-terminal-dim text-[10px]">{event.time}</span>
-                        <span className="text-[#c8c8c8] text-[11px] truncate">{event.event}</span>
-                      </div>
-                      <div className="flex gap-3 text-[10px]">
-                        {event.forecast && (
-                          <span className="text-terminal-dim">
-                            Prognoza: <span className="text-[#c8c8c8]">{event.forecast}</span>
-                          </span>
-                        )}
-                        {event.previous && (
-                          <span className="text-terminal-dim">
-                            Poprz.: <span className="text-[#c8c8c8]">{event.previous}</span>
-                          </span>
-                        )}
-                        {hasActual && (
-                          <span className="text-terminal-dim">
-                            Odczyt:{' '}
-                            <span className={clsx('font-bold', readingColor(event))}>
-                              {event.actual}
-                            </span>
-                          </span>
-                        )}
-                      </div>
-                      {event.sourceUrl && (
-                        <a
-                          href={event.sourceUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-[9px] text-terminal-dim hover:text-[#00cccc] transition-colors"
-                        >
-                          źródło ↗
-                        </a>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
       )}
-    </TerminalCard>
+      <p className={clsx('border-t border-line px-4 py-2 text-xs', hasDemoData ? 'text-warn' : 'text-muted')}>
+        {hasDemoData
+          ? 'Dane demonstracyjne · to nie jest aktualny kalendarz'
+          : `TradingView, źródło nieoficjalne · czas polski · odświeżanie co ${REFRESH_MINUTES} min`}
+      </p>
+    </Card>
   )
 }

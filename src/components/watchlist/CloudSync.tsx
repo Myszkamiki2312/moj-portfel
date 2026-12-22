@@ -100,47 +100,47 @@ export default function CloudSync() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className={configured ? 'border border-[#333] px-1.5 py-0.5 text-terminal-muted hover:text-[#00cccc] hover:border-[#00cccc]' : 'border border-[#222] px-1.5 py-0.5 text-terminal-dim'}
+        className="btn"
         title={configured ? 'Logowanie i synchronizacja Supabase' : 'Wymaga konfiguracji Supabase'}
       >
-        CHMURA{session ? ' ●' : ''}
+        Chmura{session ? ' ●' : ''}
       </button>
 
       {open && (
-        <div className="fixed inset-0 z-[10020] bg-black/80 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Synchronizacja chmurowa">
-          <div className="w-full max-w-sm border border-[#333] bg-[#080808] p-3 text-[11px] shadow-2xl">
-            <div className="flex items-center justify-between border-b border-[#1c1c1c] pb-2 mb-3">
-              <span className="text-[#ffaa00] font-bold tracking-widest">SYNCHRONIZACJA SUPABASE</span>
-              <button onClick={() => setOpen(false)} className="text-terminal-dim hover:text-[#ff0040]">✕</button>
+        <div className="fixed inset-0 z-[10020] bg-black/50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Synchronizacja chmurowa">
+          <div className="w-full max-w-sm rounded-2xl border border-line bg-page p-5 shadow-2xl">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-base font-medium">Synchronizacja z chmurą</h2>
+              <button onClick={() => setOpen(false)} aria-label="Zamknij" className="rounded-full p-2 leading-none text-muted hover:bg-hover">✕</button>
             </div>
 
             {!configured ? (
-              <div className="text-[#ffaa00] leading-relaxed">
+              <div className="leading-relaxed text-muted">
                 Funkcja jest gotowa, ale wymaga zmiennych{' '}
-                <code className="text-[#c8c8c8]">NEXT_PUBLIC_SUPABASE_URL</code>,{' '}
-                <code className="text-[#c8c8c8]">NEXT_PUBLIC_SUPABASE_ANON_KEY</code>{' '}
-                oraz tabeli <code className="text-[#c8c8c8]">dashboard_states</code>.
+                <code className="text-ink">NEXT_PUBLIC_SUPABASE_URL</code>,{' '}
+                <code className="text-ink">NEXT_PUBLIC_SUPABASE_ANON_KEY</code>{' '}
+                oraz tabeli <code className="text-ink">dashboard_states</code>.
               </div>
             ) : !session ? (
               <div className="flex flex-col gap-2">
-                <input value={email} onChange={event => setEmail(event.target.value)} type="email" placeholder="E-mail" className="bg-black border border-[#333] px-2 py-1.5 outline-none focus:border-[#00cccc]" />
-                <input value={password} onChange={event => setPassword(event.target.value)} type="password" placeholder="Hasło (min. 6 znaków)" className="bg-black border border-[#333] px-2 py-1.5 outline-none focus:border-[#00cccc]" />
+                <input value={email} onChange={event => setEmail(event.target.value)} type="email" placeholder="E-mail" className="field" />
+                <input value={password} onChange={event => setPassword(event.target.value)} type="password" placeholder="Hasło (min. 6 znaków)" className="field" />
                 <div className="flex gap-2">
-                  <button disabled={busy || !email || password.length < 6} onClick={() => void signIn()} className="flex-1 border border-[#00cccc] text-[#00cccc] py-1 disabled:opacity-30">ZALOGUJ</button>
-                  <button disabled={busy || !email || password.length < 6} onClick={() => void signUp()} className="flex-1 border border-[#ffaa00] text-[#ffaa00] py-1 disabled:opacity-30">ZAŁÓŻ KONTO</button>
+                  <button disabled={busy || !email || password.length < 6} onClick={() => void signIn()} className="btn-primary flex-1">Zaloguj</button>
+                  <button disabled={busy || !email || password.length < 6} onClick={() => void signUp()} className="btn flex-1">Załóż konto</button>
                 </div>
               </div>
             ) : (
               <div className="flex flex-col gap-2">
-                <div className="text-terminal-muted">Konto: <span className="text-[#c8c8c8]">{session.user.email ?? session.user.id}</span></div>
+                <div className="text-muted">Konto: <span className="text-ink">{session.user.email ?? session.user.id}</span></div>
                 <div className="grid grid-cols-2 gap-2">
-                  <button disabled={busy} onClick={() => void push()} className="border border-[#00cccc] text-[#00cccc] py-1 disabled:opacity-30">WYŚLIJ ↑</button>
-                  <button disabled={busy} onClick={() => void pull()} className="border border-[#00ff41] text-[#00ff41] py-1 disabled:opacity-30">POBIERZ ↓</button>
+                  <button disabled={busy} onClick={() => void push()} className="btn-primary">Wyślij ↑</button>
+                  <button disabled={busy} onClick={() => void pull()} className="btn">Pobierz ↓</button>
                 </div>
-                <button onClick={signOut} className="border border-[#333] text-terminal-dim py-1 hover:text-[#ff0040]">WYLOGUJ</button>
+                <button onClick={signOut} className="btn">Wyloguj</button>
               </div>
             )}
-            {message && <div className="mt-3 border-t border-[#1c1c1c] pt-2 text-[#ffaa00]">{message}</div>}
+            {message && <div className="mt-4 border-t border-line pt-3 text-muted">{message}</div>}
           </div>
         </div>
       )}
