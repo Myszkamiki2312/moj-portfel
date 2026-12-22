@@ -8,69 +8,24 @@ import { displayWatchlistPrices, fetchWatchlistPrices, type WatchlistPricesError
 import {
   buildFxRates,
   convertMoney,
-  convertPlnToBase,
   isQuoteCurrency,
   PORTFOLIO_CURRENCIES,
-  type FxRatesToPln,
 } from '@/lib/utils/currency'
-import type { AssetPrice, MarketIndex, PortfolioCurrency, WatchlistEntry } from '@/types'
+import type { AssetPrice, MarketIndex, PortfolioCurrency, SymbolMatch, WatchlistEntry } from '@/types'
 import Card from '@/components/ui/Card'
 import ChangePill from '@/components/ui/ChangePill'
 import { SkeletonBlock } from '@/components/ui/Skeleton'
+import SymbolSearch from '@/components/ui/SymbolSearch'
+import { marketInstrument } from '@/lib/markets'
+import { calculatePosition, entryPurchases, isPositiveFinite, isUsableQuote, type PositionMetrics } from '@/lib/utils/portfolio'
+import PortfolioHistory from './PortfolioHistory'
+import PurchaseEditor from './PurchaseEditor'
 import PortfolioDataTools from './PortfolioDataTools'
 
 const fetcher = async (url: string) => {
   const response = await fetch(url)
   if (!response.ok) throw new Error(`HTTP ${response.status}`)
   return response.json()
-}
-
-interface PositionMetrics {
-  value: number
-  cost: number
-  pnl: number
-  pnlPct: number
-  estimatedPurchaseFx: boolean
-}
-
-function isPositiveFinite(value: number | undefined): value is number {
-  return value !== undefined && Number.isFinite(value) && value > 0
-}
-
-function hasPosition(entry: WatchlistEntry): entry is WatchlistEntry & { quantity: number; avgPrice: number } {
-  return isPositiveFinite(entry.quantity) && isPositiveFinite(entry.avgPrice)
-}
-
-function isUsableQuote(quote: AssetPrice | undefined): quote is AssetPrice {
-  return !!quote && quote.quality !== 'demo' && isPositiveFinite(quote.price)
-}
-
-function calculatePosition(
-  entry: WatchlistEntry,
-  price: AssetPrice | undefined,
-  baseCurrency: PortfolioCurrency,
-  fxRates: FxRatesToPln
-): PositionMetrics | null {
-  if (!isUsableQuote(price) || !hasPosition(entry) || !isQuoteCurrency(price.currency)) return null
-  const currentFxToPln = fxRates[price.currency]
-  const baseFxToPln = fxRates[baseCurrency]
-  if (!currentFxToPln || !baseFxToPln) return null
-
-  const storedPurchaseFx = isPositiveFinite(entry.purchaseFxRateToPln) ? entry.purchaseFxRateToPln : undefined
-  const purchaseFxToPln = price.currency === 'PLN' ? 1 : storedPurchaseFx ?? currentFxToPln
-  const valuePln = price.price * entry.quantity * currentFxToPln
-  const costPln = entry.avgPrice * entry.quantity * purchaseFxToPln
-  const value = convertPlnToBase(valuePln, baseCurrency, fxRates)
-  const cost = convertPlnToBase(costPln, baseCurrency, fxRates)
-  if (value == null || cost == null) return null
-
-  return {
-    value,
-    cost,
-    pnl: value - cost,
-    pnlPct: costPln > 0 ? ((valuePln - costPln) / costPln) * 100 : 0,
-    estimatedPurchaseFx: price.currency !== 'PLN' && storedPurchaseFx === undefined,
-  }
 }
 
 export default function Watchlist() {
@@ -89,6 +44,10 @@ export default function Watchlist() {
   const [flashMap, setFlashMap] = useState<Record<string, 'up' | 'down' | null>>({})
   const flashTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [editingSymbol, setEditingSymbol] = useState<string | null>(null)
+  const { lists, createList, deleteList, toggleInList } = useStore()
+  const [openList, setOpenList] = useState<string | null>(null)
+  const list = openList !== null && lists.includes(openList) ? openList : null
+  const entries = list === null ? watchlist : watchlist.filter(entry => entry.lists?.includes(list))
 
   useEffect(() => () => { if (flashTimeout.current) clearTimeout(flashTimeout.current) }, [])
 
@@ -144,7 +103,7 @@ export default function Watchlist() {
   const qualityColor = prices.length === 0 ? pricesError ? 'red' : 'muted' : hasDemoPrices || hasDelayedPrices ? 'amber' : 'green'
   // Portfolio totals — wait for all position prices before computing P&L
   // (avoids showing large fake loss while prices are still loading)
-  const portfolioEntries = watchlist.filter(hasPosition)
+  const portfolioEntries = entries.filter(entry => entryPurchases(entry).length > 0)
   const portfolioMetrics = portfolioEntries.map(entry => calculatePosition(entry, priceMap[entry.symbol], baseCurrency, fxRates))
   const hasMissingPortfolioQuote = portfolioEntries.some(entry => !isUsableQuote(priceMap[entry.symbol]))
   const portfolioPricesLoaded = portfolioEntries.length > 0 && portfolioMetrics.every(metric => metric !== null)
@@ -180,26 +139,30 @@ export default function Watchlist() {
         </div>
       }
     >
+      <ListTabs lists={lists} active={list} onOpen={setOpenList} onCreate={createList} onDelete={deleteList} />
       {pricesWarning && (
         <p role="status" className={clsx('px-4 py-2 text-xs', prices.length ? 'text-warn' : 'text-down')}>⚠ {pricesWarning}</p>
       )}
       {(pricesLoading && !pricesError && prices.length === 0) ? <SkeletonBlock rows={8} /> : (
       <>
       <div className="flex flex-col">
-        {watchlist.map(entry => {
+        {!entries.length && <p className="border-t border-line px-4 py-3 text-muted">{list === null ? 'Brak obserwowanych aktywów.' : 'Lista jest pusta. Dodaj symbol poniżej.'}</p>}
+        {entries.map(entry => {
           const p = priceMap[entry.symbol]
           const isSelected = selectedSymbol === entry.symbol
           const flash = flashMap[entry.symbol]
-          const hasPos = hasPosition(entry)
+          const hasPos = entryPurchases(entry).length > 0
           const position = hasPos ? calculatePosition(entry, p, baseCurrency, fxRates) : null
 
           // Convert the displayed price into the selected base currency --
           // falls back to the native price/currency if conversion isn't
           // possible (unsupported currency or missing FX rate).
-          const convertedPrice = p && isPositiveFinite(p.price) && isQuoteCurrency(p.currency)
+          const instrument = marketInstrument(entry.symbol)
+          const isIndex = instrument?.kind === 'Indeks'
+          const convertedPrice = p && !isIndex && isPositiveFinite(p.price) && isQuoteCurrency(p.currency)
             ? convertMoney(p.price, p.currency, baseCurrency, fxRates)
             : null
-          const displayCurrency = convertedPrice != null ? baseCurrency : p?.currency
+          const displayCurrency = isIndex ? 'pkt' : convertedPrice != null ? baseCurrency : p?.currency
           const name = entry.name !== entry.symbol ? entry.name : p?.name.split(' / ')[0] ?? entry.name
 
           return (
@@ -222,19 +185,19 @@ export default function Watchlist() {
                     <span>{entry.symbol}</span>
                     {/* Touch screens have no hover, so the actions stay visible there. */}
                     <span className="flex transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0">
-                      <button
+                      {!instrument && <button
                         type="button"
                         onClick={e => { e.stopPropagation(); setEditingSymbol(s => s === entry.symbol ? null : entry.symbol) }}
-                        title="Ustaw pozycję"
-                        aria-label={`Ustaw pozycję ${entry.symbol}`}
+                        title="Zakupy: data, ilość i cena"
+                        aria-label={`Zakupy ${entry.symbol}`}
                         className="rounded px-1.5 hover:text-accent"
                       >
                         ✎
-                      </button>
+                      </button>}
                       <button
                         type="button"
-                        onClick={e => { e.stopPropagation(); removeFromWatchlist(entry.symbol) }}
-                        title={`Usuń ${entry.symbol}`}
+                        onClick={e => { e.stopPropagation(); if (list === null) removeFromWatchlist(entry.symbol); else toggleInList(entry.symbol, list) }}
+                        title={list === null ? `Usuń ${entry.symbol}` : `Usuń ${entry.symbol} z listy ${list}`}
                         aria-label={`Usuń ${entry.symbol}`}
                         className="rounded px-1.5 hover:text-down"
                       >
@@ -261,10 +224,9 @@ export default function Watchlist() {
 
               {/* Inline position editor */}
               {editingSymbol === entry.symbol && (
-                <PositionEditor
+                <PurchaseEditor
                   entry={entry}
                   quote={p}
-                  baseCurrency={baseCurrency}
                   fxRates={fxRates}
                   onClose={() => setEditingSymbol(null)}
                 />
@@ -273,14 +235,14 @@ export default function Watchlist() {
           )
         })}
 
-        <AddSymbol />
+        <AddSymbol list={list} />
       </div>
 
       {/* Portfolio summary — only shown once all prices loaded to avoid fake P&L on mount */}
       {hasPortfolio && totalCost > 0 && portfolioPricesLoaded && (
         <div className="border-t border-line px-4 py-3">
           <div className="flex items-baseline justify-between gap-2">
-            <span className="font-medium">Mój portfel</span>
+            <span className="font-medium">{list === null ? 'Mój portfel' : `Portfel: ${list}`}</span>
             <span className="num text-lg">{formatCurrency(totalValue, baseCurrency)}</span>
           </div>
           <div className="flex items-baseline justify-between gap-2 text-xs">
@@ -290,10 +252,11 @@ export default function Watchlist() {
             </span>
           </div>
           {usesEstimatedPurchaseFx && (
-            <p className="mt-2 text-xs text-warn" title="Otwórz edycję pozycji i wpisz historyczny kurs waluty do PLN">
-              ⚠ Stare pozycje bez kursu zakupu używają bieżącego FX
+            <p className="mt-2 text-xs text-warn" title="Otwórz zakup i uzupełnij jego datę">
+              ⚠ Zakupy bez kursu waluty z dnia zakupu są liczone po bieżącym
             </p>
           )}
+          <PortfolioHistory entries={portfolioEntries} quotes={priceMap} baseCurrency={baseCurrency} fxRates={fxRates} />
           {fxIndices.length > 0 && (
             <p className="num mt-2 text-xs text-muted" title={fxDetails}>
               {fxRates.USD ? `USD/PLN ${fxRates.USD.toFixed(4)}` : 'USD/PLN —'}
@@ -318,164 +281,54 @@ export default function Watchlist() {
   )
 }
 
-function PositionEditor({
-  entry,
-  quote,
-  baseCurrency,
-  fxRates,
-  onClose,
-}: {
-  entry: WatchlistEntry
-  quote?: AssetPrice
-  baseCurrency: PortfolioCurrency
-  fxRates: FxRatesToPln
-  onClose: () => void
+function ListTabs({ lists, active, onOpen, onCreate, onDelete }: {
+  lists: string[]
+  active: string | null
+  onOpen: (list: string | null) => void
+  onCreate: (name: string) => void
+  onDelete: (name: string) => void
 }) {
-  const updateWatchlistEntry = useStore(s => s.updateWatchlistEntry)
-  const [qty, setQty] = useState(entry.quantity?.toString() ?? '')
-  const [avg, setAvg] = useState(
-    isPositiveFinite(entry.avgPrice) ? entry.avgPrice.toString() : isUsableQuote(quote) ? quote.price.toString() : ''
-  )
-  const [purchaseFx, setPurchaseFx] = useState<string | undefined>(
-    isPositiveFinite(entry.purchaseFxRateToPln) ? entry.purchaseFxRateToPln.toString() : undefined
-  )
-  const [error, setError] = useState<string | null>(null)
-  const quoteCurrency = quote?.currency
-  const currentFxToPln = isQuoteCurrency(quoteCurrency) ? fxRates[quoteCurrency] : undefined
-  const enteredPurchaseFx = purchaseFx ?? currentFxToPln?.toString() ?? ''
-  const quantity = parseFloat(qty)
-  const avgPrice = parseFloat(avg)
-  const purchaseFxRateToPln = quoteCurrency === 'PLN' ? 1 : parseFloat(enteredPurchaseFx)
-  const preview = isPositiveFinite(purchaseFxRateToPln)
-    ? calculatePosition({ ...entry, quantity, avgPrice, purchaseFxRateToPln }, quote, baseCurrency, fxRates)
-    : null
-
-  const handleSave = () => {
-    if (!Number.isFinite(quantity) || quantity < 0) {
-      setError('Podaj prawidłową ilość.')
-      return
-    }
-    if (!isPositiveFinite(avgPrice)) {
-      setError('Podaj dodatnią cenę zakupu.')
-      return
-    }
-    if (!isPositiveFinite(purchaseFxRateToPln)) {
-      setError('Podaj dodatni kurs zakupu do PLN.')
-      return
-    }
-    updateWatchlistEntry(entry.symbol, { quantity, avgPrice, purchaseFxRateToPln })
-    onClose()
-  }
-
-  const handleClear = () => {
-    updateWatchlistEntry(entry.symbol, { quantity: 0, avgPrice: 0, purchaseFxRateToPln: 0 })
-    onClose()
+  const [naming, setNaming] = useState(false)
+  const [name, setName] = useState('')
+  const create = () => {
+    const clean = name.trim().slice(0, 30)
+    if (clean) { onCreate(clean); onOpen(clean) }
+    setName('')
+    setNaming(false)
   }
 
   return (
-    <div className="flex flex-col gap-3 border-t border-line bg-hover p-4">
-      <div className="font-medium">
-        Pozycja — {entry.symbol}
-      </div>
-      <div className="flex gap-3">
-        <div className="flex-1">
-          <div className="mb-1 text-xs text-muted">Ilość</div>
-          <input
-            value={qty}
-            onChange={e => { setQty(e.target.value); setError(null) }}
-            onKeyDown={e => e.key === 'Enter' && handleSave()}
-            type="number"
-            aria-label="Ilość"
-            min="0"
-            step="any"
-            placeholder="0"
-            className="field"
-            autoFocus
-          />
-        </div>
-        <div className="flex-1">
-          <div className="mb-1 text-xs text-muted">Śr. cena{quoteCurrency ? ` (${quoteCurrency})` : ''}</div>
-          <input
-            value={avg}
-            onChange={e => { setAvg(e.target.value); setError(null) }}
-            onKeyDown={e => e.key === 'Enter' && handleSave()}
-            type="number"
-            aria-label={quoteCurrency ? `Śr. cena (${quoteCurrency})` : 'Śr. cena'}
-            min="0"
-            step="any"
-            placeholder="0"
-            className="field"
-          />
-        </div>
-      </div>
-      {quoteCurrency !== 'PLN' && (
-        <div>
-          <div className="mb-1 text-xs text-muted">
-            {quoteCurrency ? `Kurs ${quoteCurrency}/PLN przy zakupie` : 'Kurs waluty notowania do PLN przy zakupie'}
-          </div>
-          <input
-            value={enteredPurchaseFx}
-            onChange={event => { setPurchaseFx(event.target.value); setError(null) }}
-            onKeyDown={event => event.key === 'Enter' && handleSave()}
-            type="number"
-            aria-label="Kurs zakupu do PLN"
-            min="0"
-            step="any"
-            placeholder="0"
-            className="field"
-          />
-          <div className="mt-1 text-xs text-muted">
-            Bieżący: {currentFxToPln?.toFixed(quoteCurrency === 'GBX' ? 6 : 4) ?? '—'} PLN
-            {quoteCurrency === 'GBX' ? ' za 1 pens' : ''}
-          </div>
-        </div>
+    <div className="flex flex-wrap items-center gap-1 px-4 pb-3">
+      {[null, ...lists].map(item => (
+        <button key={item ?? ''} type="button" aria-pressed={item === active} onClick={() => onOpen(item)} className={clsx('chip max-w-full truncate', item === active && 'chip-on')}>{item ?? 'Wszystkie'}</button>
+      ))}
+      <button type="button" aria-expanded={naming} onClick={() => setNaming(!naming)} className="chip">+ Lista</button>
+      {active !== null && <button type="button" onClick={() => { onDelete(active); onOpen(null) }} className="chip hover:text-down" title="Aktywa pozostaną w obserwowanych">Usuń listę</button>}
+      {naming && (
+        <form className="mt-2 flex w-full gap-2" onSubmit={event => { event.preventDefault(); create() }}>
+          <input value={name} onChange={event => setName(event.target.value)} maxLength={30} aria-label="Nazwa listy" placeholder="Nazwa listy" className="field" autoFocus />
+          <button type="submit" className="btn-primary">Utwórz</button>
+        </form>
       )}
-      {quoteCurrency && !isQuoteCurrency(quoteCurrency) && (
-        <div className="text-xs text-warn">Wycena w walucie {quoteCurrency} jest niedostępna.</div>
-      )}
-      {error && <div role="alert" className="text-xs text-warn">{error}</div>}
-      {preview && (
-        <div className="text-xs text-muted">
-          Wartość:{' '}
-          <span className="text-ink num">{formatCurrency(preview.value, baseCurrency)}</span>
-          {' · '}
-          P&L:{' '}
-          <span className={clsx(
-            'num font-medium',
-            preview.pnl >= 0 ? 'text-up' : 'text-down'
-          )}>
-            {formatCurrency(preview.pnl, baseCurrency)}
-          </span>
-        </div>
-      )}
-      <div className="flex gap-1">
-        <button type="button" onClick={handleSave} className="btn-primary flex-1">Zapisz</button>
-        <button type="button" onClick={handleClear} className="btn">Wyczyść</button>
-        <button type="button" onClick={onClose} className="btn">Zamknij</button>
-      </div>
     </div>
   )
 }
 
-function AddSymbol() {
-  const { addToWatchlist, watchlist } = useStore(s => ({ addToWatchlist: s.addToWatchlist, watchlist: s.watchlist }))
+function AddSymbol({ list }: { list: string | null }) {
+  const { addToWatchlist, toggleInList, watchlist } = useStore()
   const [open, setOpen] = useState(false)
-  const [symbol, setSymbol] = useState('')
-  const [type, setType] = useState<'stock' | 'crypto'>('stock')
-  const [error, setError] = useState<string | null>(null)
+  const [message, setMessage] = useState<string | null>(null)
 
-  const handleAdd = () => {
-    // Sanitize: only A-Z 0-9 . - (same rules as the prices API)
-    const upper = symbol.trim().replace(/[^A-Z0-9.\-]/gi, '').toUpperCase().slice(0, 12)
-    if (!upper) return
-    if (watchlist.some(w => w.symbol === upper)) {
-      setError(`${upper} już na liście`)
+  const add = ({ symbol, name, type }: SymbolMatch) => {
+    const existing = watchlist.find(entry => entry.symbol === symbol)
+    if (list === null ? existing : existing?.lists?.includes(list)) {
+      setMessage(`${symbol} już na liście`)
       return
     }
-    addToWatchlist({ symbol: upper, name: upper, type })
-    setSymbol('')
+    addToWatchlist({ symbol, name, type })
+    if (list !== null) toggleInList(symbol, list)
     setOpen(false)
-    setError(null)
+    setMessage(null)
   }
 
   if (!open) return (
@@ -486,28 +339,9 @@ function AddSymbol() {
 
   return (
     <div className="flex flex-col gap-3 border-t border-line p-4">
-      <input
-        value={symbol}
-        onChange={e => { setSymbol(e.target.value); setError(null) }}
-        onKeyDown={e => e.key === 'Enter' && handleAdd()}
-        placeholder="Symbol (AAPL, BTC…)"
-        aria-label="Symbol"
-        aria-invalid={!!error}
-        className={clsx('field', error && '!border-down')}
-        autoFocus
-      />
-      {error && <p role="alert" className="text-xs text-down">{error}</p>}
-      <div className="flex gap-1" role="group" aria-label="Typ aktywa">
-        {(['stock', 'crypto'] as const).map(t => (
-          <button key={t} type="button" onClick={() => setType(t)} aria-pressed={type === t} className={clsx('chip flex-1', type === t && 'chip-on')}>
-            {t === 'stock' ? 'Akcja' : 'Krypto'}
-          </button>
-        ))}
-      </div>
-      <div className="flex gap-2">
-        <button type="button" onClick={handleAdd} className="btn-primary flex-1">Dodaj</button>
-        <button type="button" onClick={() => { setOpen(false); setError(null) }} className="btn flex-1">Anuluj</button>
-      </div>
+      <SymbolSearch autoFocus label="Nazwa lub symbol" onSelect={add} />
+      {message && <p role="alert" className="text-xs text-down">{message}</p>}
+      <button type="button" onClick={() => { setOpen(false); setMessage(null) }} className="btn">Anuluj</button>
     </div>
   )
 }

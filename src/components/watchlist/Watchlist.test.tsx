@@ -16,6 +16,8 @@ async function observeWatchlist(watchlist: WatchlistEntry[], quotes: AssetPrice[
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('fetch', vi.fn(async (url: string) => Response.json(url.startsWith('/api/prices') ? quotes : [])))
   const container = document.createElement('div')
+  // A browser submits only forms that are in the document.
+  document.body.append(container)
   const root = createRoot(container)
   let setFx: (rates: MarketIndex[]) => Promise<unknown> = async () => undefined
 
@@ -30,6 +32,7 @@ async function observeWatchlist(watchlist: WatchlistEntry[], quotes: AssetPrice[
     await verify(container, setFx)
   } finally {
     await act(async () => root.unmount())
+    container.remove()
     useStore.setState(original)
     vi.unstubAllGlobals()
   }
@@ -50,11 +53,10 @@ it.each([
   ], async container => {
     expect(container.textContent).toContain('Brak pełnej wyceny portfela')
     expect(container.textContent).not.toContain('Koszt:')
-    const edit = container.querySelector<HTMLButtonElement>('[aria-label="Ustaw pozycję AAPL"]')
+    const edit = container.querySelector<HTMLButtonElement>('[aria-label="Zakupy AAPL"]')
     expect(edit).toBeTruthy()
     await act(async () => edit?.click())
-    expect(container.textContent).toContain('Pozycja — AAPL')
-    expect(container.textContent).not.toContain('P&L:')
+    expect(container.textContent).toContain('Zakupy — Apple')
   })
 })
 
@@ -62,21 +64,21 @@ it('saves a GBX position with a manual historical rate and values it once the GB
   await observeWatchlist([{ symbol: 'VOD.L', name: 'Vodafone', type: 'stock' }], [{
     ...baseQuote, symbol: 'VOD.L', currency: 'GBX', price: 120, quality: 'delayed',
   }], async (container, setFx) => {
-    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Ustaw pozycję VOD.L"]')?.click())
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Zakupy VOD.L"]')?.click())
     const setInput = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
     expect(setInput).toBeTruthy()
     await act(async () => {
-      for (const [label, value] of [['Ilość', '2'], ['Śr. cena (GBX)', '100'], ['Kurs zakupu do PLN', '0.04']]) {
+      for (const [label, value] of [['Ilość', '2'], ['Cena za sztukę (GBX)', '100'], ['Kurs zakupu do PLN', '0.04']]) {
         const input = container.querySelector<HTMLInputElement>(`[aria-label="${label}"]`)
         expect(input).toBeTruthy()
         setInput?.call(input, value)
         input?.dispatchEvent(new Event('input', { bubbles: true }))
       }
     })
-    expect(container.textContent).toContain('Bieżący: — PLN za 1 pens')
-    const save = [...container.querySelectorAll('button')].find(item => item.textContent?.trim() === 'Zapisz')
+    const save = [...container.querySelectorAll('button')].find(item => item.textContent?.trim() === 'Dodaj zakup')
     await act(async () => save?.click())
     expect(useStore.getState().watchlist[0]).toMatchObject({ quantity: 2, avgPrice: 100, purchaseFxRateToPln: 0.04 })
+    expect(useStore.getState().watchlist[0].purchases).toEqual([expect.objectContaining({ date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), quantity: 2, price: 100, fxToPln: 0.04 })])
     expect(container.textContent).toContain('Brakuje kursu FX')
 
     await act(async () => { await setFx([gbpRate]) })

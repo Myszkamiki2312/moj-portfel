@@ -101,7 +101,7 @@ it('shows partial batches, keeps the full cache intact and triggers alerts only 
     await act(async () => { await refresh() })
     expect(list.textContent).toContain('Niepełne odświeżenie cen')
     expect(hasSymbol('STOCK51')).toBe(true)
-    expect(list.textContent).toContain('25,0000')
+    expect(list.textContent).toContain('25,00')
     expect(readCache()?.find(item => item.symbol === 'STOCK51')).toMatchObject({ price: 33, lastUpdated: initialTime })
     expect(readCache()?.[0]).toMatchObject({ price: 10, lastUpdated: initialTime })
     await act(async () => {

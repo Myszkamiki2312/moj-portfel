@@ -18,6 +18,10 @@
   --down: 185 32 37;
   --down-soft: 252 233 232;
   --warn: 140 80 0;
+  --series-1: 37 125 224;
+  --series-2: 244 114 48;
+  --series-3: 0 184 148;
+  --series-4: 242 166 0;
 }
 
 :root[data-theme='dark'] {
@@ -35,6 +39,10 @@
   --down: 246 146 138;
   --down-soft: 66 33 32;
   --warn: 242 190 96;
+  --series-1: 51 140 237;
+  --series-2: 231 102 36;
+  --series-3: 0 168 136;
+  --series-4: 210 142 5;
 }
 
 @layer base {

@@ -1,19 +1,16 @@
 'use client'
 import { useState } from 'react'
 import useSWR from 'swr'
-import { clsx } from 'clsx'
 import type { NewsItem } from '@/types'
 import Card from '@/components/ui/Card'
+import Chips from '@/components/ui/Chips'
+import { useAssetDetails } from '@/lib/hooks/useAssetDetails'
+import { useSelectedAsset } from '@/lib/hooks/useSelectedAsset'
+import { fetcher } from '@/lib/utils/fetcher'
 import { formatRelativeTime } from '@/lib/utils/formatters'
-import { newsMatchesAsset } from '@/lib/utils/newsMatch'
+import { nameKeyword, newsMatchesAsset } from '@/lib/utils/newsMatch'
 import { useStore } from '@/lib/store/useStore'
 import { SkeletonNewsItem } from '@/components/ui/Skeleton'
-
-const fetcher = async (url: string) => {
-  const response = await fetch(url)
-  if (!response.ok) throw new Error(`HTTP ${response.status}`)
-  return response.json()
-}
 
 const PAGE_SIZE = 8
 
@@ -24,30 +21,25 @@ export default function NewsPanel() {
   })
 
   const watchlist = useStore(state => state.watchlist)
-  const [onlyWatched, setOnlyWatched] = useState(false)
+  const asset = useSelectedAsset()
+  const { data: details } = useAssetDetails(asset.symbol, asset.type)
+  const [filter, setFilter] = useState<'all' | 'watched' | 'asset'>('all')
   const [limit, setLimit] = useState(PAGE_SIZE)
-  const visible = onlyWatched ? news.filter(item => watchlist.some(entry => newsMatchesAsset(item, entry))) : news
+
+  const visible = filter === 'all' ? news
+    : filter === 'watched' ? news.filter(item => watchlist.some(entry => newsMatchesAsset(item, entry)))
+      : [...new Map([...(details?.news ?? []), ...news.filter(item => newsMatchesAsset(item, asset))].map(item => [item.title, item])).values()]
+        .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))
+  const options = [
+    { id: 'all', label: 'Wszystkie' }, { id: 'asset', label: nameKeyword(asset.name) }, { id: 'watched', label: 'Obserwowane' },
+  ] as const
 
   return (
     <Card
       title="Wiadomości"
       badge={news.some(item => item.source.includes('(DEMO)')) ? 'Dane demo' : undefined}
       badgeColor="amber"
-      action={
-        <div className="flex gap-1" role="group" aria-label="Filtr wiadomości">
-          {[false, true].map(watched => (
-            <button
-              key={String(watched)}
-              type="button"
-              onClick={() => { setOnlyWatched(watched); setLimit(PAGE_SIZE) }}
-              aria-pressed={onlyWatched === watched}
-              className={clsx('chip', onlyWatched === watched && 'chip-on')}
-            >
-              {watched ? 'Obserwowane' : 'Wszystkie'}
-            </button>
-          ))}
-        </div>
-      }
+      action={<Chips label="Filtr wiadomości" options={options} value={filter} onChange={id => { setFilter(id); setLimit(PAGE_SIZE) }} />}
     >
       {isLoading && !news.length ? (
         Array.from({ length: 5 }, (_, i) => <SkeletonNewsItem key={i} />)
@@ -59,7 +51,7 @@ export default function NewsPanel() {
             {visible.slice(0, limit).map(item => <NewsEntry key={item.id} item={item} />)}
           </ul>
           {!visible.length && (
-            <p className="p-4 text-muted">{onlyWatched && news.length ? 'Brak wiadomości o obserwowanych aktywach.' : 'Brak dostępnych wiadomości.'}</p>
+            <p className="p-4 text-muted">{filter === 'all' ? 'Brak dostępnych wiadomości.' : filter === 'asset' ? `Brak wiadomości o: ${asset.name}.` : 'Brak wiadomości o obserwowanych aktywach.'}</p>
           )}
           {visible.length > limit && (
             <div className="border-t border-line p-3 text-center">

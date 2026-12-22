@@ -1,5 +1,6 @@
-import type { AssetPrice, OHLCBar } from '@/types'
+import type { AssetPrice, DailyClose, OHLCBar } from '@/types'
 import { fetchFresh } from '@/lib/utils/fetchFresh'
+import type { ChartRange } from '@/lib/markets'
 
 const BASE = 'https://query1.finance.yahoo.com'
 
@@ -113,37 +114,53 @@ export async function fetchYahooQuote(symbol: string): Promise<AssetPrice | null
   }
 }
 
+function toBars({ meta, timestamp = [], indicators }: YahooChart, intraday: boolean): OHLCBar[] {
+  const quote = indicators?.quote?.[0] ?? {}
+  // Weekly and monthly bars start at local midnight, which is the previous day in UTC.
+  const dayFormat = new Intl.DateTimeFormat('en-CA', { timeZone: meta?.exchangeTimezoneName ?? 'UTC' })
+  const lastUpdated = new Date().toISOString()
+
+  return timestamp.flatMap((seconds, i) => {
+    if (!Number.isFinite(seconds)) return []
+    const [open, high, low, close] = [quote.open?.[i], quote.high?.[i], quote.low?.[i], quote.close?.[i]]
+    if (!open || !high || !low || !close || Math.min(open, high, low, close) <= 0) return []
+    const date = new Date(seconds * 1000)
+    return [{
+      time: intraday ? date.toISOString() : dayFormat.format(date),
+      open, high, low, close,
+      volume: quote.volume?.[i] ?? 0,
+      source: 'Yahoo Finance',
+      quality: 'delayed' as const,
+      lastUpdated,
+    }]
+  })
+}
+
+function mergeDays(bars: OHLCBar[]): OHLCBar[] {
+  const days: OHLCBar[] = []
+  for (const bar of bars) {
+    const day = days[days.length - 1]
+    if (day?.time !== bar.time) {
+      days.push({ ...bar })
+      continue
+    }
+    day.high = Math.max(day.high, bar.high)
+    day.low = Math.min(day.low, bar.low)
+    day.close = bar.close
+    day.volume = (day.volume ?? 0) + (bar.volume ?? 0)
+  }
+  return days
+}
+
 export async function fetchYahooOHLC(symbol: string, days = 90): Promise<OHLCBar[]> {
   try {
     const range = days <= 30 ? '1mo' : days <= 90 ? '3mo' : days <= 180 ? '6mo' : '1y'
     const resolved = await resolveYahooTicker(symbol, `interval=1d&range=${range}`)
     if (!resolved) return []
 
-    const { result } = resolved
-    const timestamps: number[] = result.timestamp ?? []
-    const quote = result.indicators?.quote?.[0] ?? {}
-
-    const bars = timestamps
-      .map((ts, i) => {
-        // Guard against NaN/invalid timestamps from Yahoo Finance
-        const ms = typeof ts === 'number' && isFinite(ts) ? ts * 1000 : NaN
-        if (!isFinite(ms)) return null
-        return {
-          time: new Date(ms).toISOString().split('T')[0],
-          open:   quote.open?.[i]   ?? 0,
-          high:   quote.high?.[i]   ?? 0,
-          low:    quote.low?.[i]    ?? 0,
-          close:  quote.close?.[i]  ?? 0,
-          volume: quote.volume?.[i] ?? 0,
-          source: 'Yahoo Finance',
-          quality: 'delayed' as const,
-          lastUpdated: new Date().toISOString(),
-        }
-      })
-      .filter((b): b is NonNullable<typeof b> => b !== null && b.open > 0 && b.high > 0 && b.low > 0 && b.close > 0)
-
     // Yahoo's shortest daily range is a month. Count back from the last session,
     // so a suspended listing still has a history.
+    const bars = toBars(resolved.result, false)
     const lastBar = bars[bars.length - 1]
     if (!lastBar) return []
     const firstDay = new Date(Date.parse(lastBar.time) - days * 86_400_000).toISOString().slice(0, 10)
@@ -151,4 +168,28 @@ export async function fetchYahooOHLC(symbol: string, days = 90): Promise<OHLCBar
   } catch {
     return []
   }
+}
+
+export async function fetchYahooRange(symbol: string, range: ChartRange): Promise<OHLCBar[]> {
+  try {
+    const resolved = await resolveYahooTicker(symbol, range.yahoo)
+    if (!resolved) return []
+    const bars = toBars(resolved.result, range.intraday)
+    if (bars.length > 1 || range.intraday || !range.yahoo.endsWith('interval=1d')) return bars
+
+    // Some Warsaw indices have hourly history only.
+    const hourly = await fetchYahooChartRaw(resolved.ticker, range.yahoo.replace('interval=1d', 'interval=1h'))
+    return hourly ? mergeDays(toBars(hourly, false)) : bars
+  } catch {
+    return []
+  }
+}
+
+/** Daily closes since late December before the given year, so its first days have a previous session. */
+export async function fetchYahooCloses(symbol: string, year: number): Promise<DailyClose[]> {
+  const from = Date.UTC(year - 1, 11, 15) / 1000
+  const to = Math.ceil(Date.now() / 86_400_000) * 86_400
+  const resolved = await resolveYahooTicker(symbol, `period1=${from}&period2=${to}&interval=1d`)
+  if (!resolved) return []
+  return mergeDays(toBars(resolved.result, false)).map(({ time, close }) => ({ time, close }))
 }

@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'bloomberg-dashboard-shell-'
-const CACHE_NAME = `${CACHE_PREFIX}v2`
+const CACHE_NAME = `${CACHE_PREFIX}v3`
 const APP_SHELL = ['/', '/icon.svg', '/icon-192.png', '/icon-512.png', '/manifest.webmanifest']
 
 function isCacheable(response) {
@@ -87,7 +87,7 @@ self.addEventListener('push', event => {
     const title = typeof payload?.title === 'string' ? payload.title.trim().slice(0, 120) : ''
     const body = typeof payload?.body === 'string' ? payload.body.trim().slice(0, 500) : ''
     const tag = typeof payload?.tag === 'string' ? payload.tag.trim().slice(0, 128) : ''
-    await self.registration.showNotification(title || 'Terminal Rynkowy', {
+    await self.registration.showNotification(title || 'Mój Portfel', {
       body: body || 'Otwórz dashboard, aby sprawdzić alerty cenowe.',
       icon: '/icon-192.png',
       ...(tag ? { tag } : {}),

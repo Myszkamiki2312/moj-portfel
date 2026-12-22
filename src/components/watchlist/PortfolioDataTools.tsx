@@ -2,6 +2,7 @@
 import { useRef, useState } from 'react'
 import { useStore } from '@/lib/store/useStore'
 import { createPortfolioBackup, parsePortfolioBackup } from '@/lib/utils/portfolioBackup'
+import { entryPurchases } from '@/lib/utils/portfolio'
 import CloudSync from './CloudSync'
 
 function downloadFile(name: string, content: string, type: string) {
@@ -35,16 +36,20 @@ export default function PortfolioDataTools({ currencies }: { currencies: Record<
   }
 
   const exportCsv = () => {
-    const header = ['symbol', 'nazwa', 'typ', 'waluta_notowania', 'ilosc', 'srednia_cena', 'kurs_zakupu_do_PLN']
-    const rows = watchlist.map(entry => [
-      entry.symbol,
-      entry.name,
-      entry.type,
-      currencies[entry.symbol] ?? '',
-      entry.quantity ?? '',
-      entry.avgPrice ?? '',
-      entry.purchaseFxRateToPln ?? '',
-    ])
+    const header = ['symbol', 'nazwa', 'typ', 'waluta_notowania', 'data_zakupu', 'ilosc', 'cena_zakupu', 'kurs_zakupu_do_PLN']
+    const rows = watchlist.flatMap(entry => {
+      const purchases = entryPurchases(entry)
+      return (purchases.length ? purchases : [undefined]).map(purchase => [
+        entry.symbol,
+        entry.name,
+        entry.type,
+        currencies[entry.symbol] ?? '',
+        purchase?.date ?? '',
+        purchase?.quantity ?? '',
+        purchase?.price ?? '',
+        purchase?.fxToPln ?? '',
+      ])
+    })
     const csv = [header, ...rows].map(row => row.map(csvCell).join(';')).join('\n')
     downloadFile(
       `portfel-${new Date().toISOString().slice(0, 10)}.csv`,

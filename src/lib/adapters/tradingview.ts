@@ -1,6 +1,7 @@
 import type { AssetPrice, MarketIndex } from '@/types'
+import { marketInstrument } from '@/lib/markets'
 
-const SCANNER_URL = 'https://scanner.tradingview.com/global/scan'
+const SCANNER_URL = 'https://scanner.tradingview.com'
 const ENABLED = process.env.TRADINGVIEW_UNOFFICIAL_ENABLED !== 'false'
 const FRESH_CACHE_MS = 25_000
 const STALE_CACHE_MS = 5 * 60_000
@@ -16,7 +17,7 @@ const COLUMNS = [
   'update_mode',
 ] as const
 
-interface ScanRow {
+export interface ScanRow {
   s: string
   d: unknown[]
 }
@@ -96,17 +97,16 @@ function parseRow(row: ScanRow, lastUpdated: string, staleUntil: number): Parsed
   }
 }
 
-async function requestScan(tickers: string[]): Promise<Map<string, ParsedQuote>> {
-  const response = await fetch(SCANNER_URL, {
+/** One uncached scanner request. `market` is a country such as 'poland', or 'global'. */
+export async function scannerRows(market: string, body: Record<string, unknown>): Promise<ScanRow[]> {
+  if (!ENABLED) return []
+  const response = await fetch(`${SCANNER_URL}/${market}/scan`, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
       'user-agent': 'Mozilla/5.0 Bloomberg-Dashboard/1.0',
     },
-    body: JSON.stringify({
-      symbols: { tickers, query: { types: [] } },
-      columns: COLUMNS,
-    }),
+    body: JSON.stringify(body),
     cache: 'no-store',
     signal: AbortSignal.timeout(6000),
   })
@@ -114,11 +114,21 @@ async function requestScan(tickers: string[]): Promise<Map<string, ParsedQuote>>
   if (!response.ok) throw new Error(`TradingView scanner ${response.status}`)
   const json = await response.json() as ScanResponse
   if (!Array.isArray(json.data)) throw new Error('TradingView scanner: unexpected response format')
+  return json.data
+}
+
+async function requestScan(tickers: string[]): Promise<Map<string, ParsedQuote>> {
+  const rows = await scannerRows('global', {
+    symbols: { tickers, query: { types: [] } },
+    columns: COLUMNS,
+    // Market cap comes in US dollars unless asked for in the quote's own currency.
+    price_conversion: { to_symbol: true },
+  })
 
   const receivedAt = Date.now()
   const lastUpdated = new Date(receivedAt).toISOString()
   const quotes = new Map<string, ParsedQuote>()
-  for (const row of json.data) {
+  for (const row of rows) {
     const quote = parseRow(row, lastUpdated, receivedAt + STALE_CACHE_MS)
     if (quote) quotes.set(quote.ticker, quote)
   }
@@ -164,8 +174,10 @@ async function scan(tickers: string[]): Promise<Map<string, ParsedQuote>> {
   return new Map(await request)
 }
 
-function candidatesFor(symbol: string, type: 'stock' | 'crypto'): string[] {
+export function candidatesFor(symbol: string, type: 'stock' | 'crypto'): string[] {
   const normalized = symbol.toUpperCase()
+  const instrument = marketInstrument(normalized)
+  if (instrument) return [instrument.ticker]
   if (type === 'crypto') {
     return [
       `COINBASE:${normalized}USD`,
@@ -182,10 +194,12 @@ function candidatesFor(symbol: string, type: 'stock' | 'crypto'): string[] {
     if (exchanges) return exchanges.map(exchange => `${exchange}:${base}`)
   }
 
+  // Share classes: Yahoo writes BRK-B, TradingView BRK.B.
+  const american = normalized.replace('-', '.')
   return [
-    `NASDAQ:${normalized}`,
-    `NYSE:${normalized}`,
-    `AMEX:${normalized}`,
+    `NASDAQ:${american}`,
+    `NYSE:${american}`,
+    `AMEX:${american}`,
     `GPW:${normalized}`,
   ]
 }
@@ -215,19 +229,21 @@ export async function fetchTradingViewPrices(
   const quotes = await scan([...candidates.values()].flat())
 
   return symbols.flatMap(item => {
-    const quote = candidates.get(item.symbol)?.map(ticker => quotes.get(ticker)).find(candidate => Boolean(candidate?.currency))
+    const instrument = marketInstrument(item.symbol)
+    // Indices are quoted in points and come without a currency.
+    const quote = candidates.get(item.symbol)?.map(ticker => quotes.get(ticker)).find(candidate => Boolean(candidate?.currency || (candidate && instrument)))
     if (!quote) return []
 
     return [{
       symbol: item.symbol,
-      name: quote.name,
+      name: instrument?.name ?? quote.name,
       price: quote.price,
       change24h: absoluteChange(quote.price, quote.changePercent),
       changePercent24h: quote.changePercent,
       turnover24h: quote.volume * quote.price,
       marketCap: quote.marketCap,
       type: item.type,
-      currency: normalizedCurrency(quote.currency),
+      currency: normalizedCurrency(quote.currency || instrument?.currency || ''),
       lastUpdated: quote.lastUpdated,
       source: sourceLabel(quote),
       quality: 'delayed' as const,

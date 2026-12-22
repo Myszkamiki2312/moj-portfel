@@ -16,6 +16,8 @@ const DEFAULT_WATCHLIST: WatchlistEntry[] = [
 
 interface AppStore {
   watchlist: WatchlistEntry[]
+  /** The user's own lists; entries name the lists they belong to. */
+  lists: string[]
   selectedSymbol: string
   selectedType: 'stock' | 'crypto'
   alerts: PriceAlert[]
@@ -25,6 +27,9 @@ interface AppStore {
   baseCurrency: PortfolioCurrency
 
   setSelectedSymbol: (symbol: string, type: 'stock' | 'crypto') => void
+  createList: (name: string) => void
+  deleteList: (name: string) => void
+  toggleInList: (symbol: string, name: string) => void
   addToWatchlist: (entry: WatchlistEntry) => void
   removeFromWatchlist: (symbol: string) => void
   updateWatchlistEntry: (symbol: string, patch: Pick<WatchlistEntry, 'quantity' | 'avgPrice' | 'purchaseFxRateToPln'>) => void
@@ -54,6 +59,7 @@ export const useStore = create<AppStore>()(
   persist(
     (set, get) => ({
       watchlist: DEFAULT_WATCHLIST,
+      lists: [],
       selectedSymbol: 'BTC',
       selectedType: 'crypto',
       alerts: [],
@@ -63,6 +69,20 @@ export const useStore = create<AppStore>()(
       baseCurrency: 'PLN',
 
       setSelectedSymbol: (symbol, type) => set({ selectedSymbol: symbol, selectedType: type }),
+
+      createList: name => set(s => s.lists.includes(name) ? s : { lists: [...s.lists, name] }),
+
+      deleteList: name => set(s => ({
+        lists: s.lists.filter(list => list !== name),
+        watchlist: s.watchlist.map(entry => entry.lists?.includes(name) ? { ...entry, lists: entry.lists.filter(list => list !== name) } : entry),
+      })),
+
+      toggleInList: (symbol, name) => set(s => ({
+        watchlist: s.watchlist.map(entry => entry.symbol !== symbol ? entry : {
+          ...entry,
+          lists: entry.lists?.includes(name) ? entry.lists.filter(list => list !== name) : [...(entry.lists ?? []), name],
+        }),
+      })),
 
       addToWatchlist: entry => {
         const { watchlist } = get()
@@ -95,6 +115,7 @@ export const useStore = create<AppStore>()(
         const first = imported.watchlist[0]
         return {
           watchlist: imported.watchlist,
+          lists: [...new Set(imported.watchlist.flatMap(entry => entry.lists ?? []))],
           alerts: markBackgroundTriggers(imported.alerts ?? state.alerts, state.backgroundTriggeredIds),
           baseCurrency: imported.baseCurrency ?? state.baseCurrency,
           ...(!selectedStillExists && first
@@ -199,6 +220,7 @@ export const useStore = create<AppStore>()(
       name: 'bloomberg-dashboard',
       partialize: state => ({
         watchlist: state.watchlist,
+        lists: state.lists,
         alerts: state.alerts,
         backgroundAlertIds: state.backgroundAlertIds,
         pendingBackgroundAlertIds: state.pendingBackgroundAlertIds,

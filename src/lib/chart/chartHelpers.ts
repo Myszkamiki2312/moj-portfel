@@ -1,7 +1,8 @@
-import type { Time } from 'lightweight-charts'
+import type { Time, UTCTimestamp } from 'lightweight-charts'
 import type { AssetPrice, OHLCBar } from '@/types'
 
-export function cleanBars(data: OHLCBar[]): OHLCBar[] {
+/** Prices can grow many times over in years, so only drop outliers from shorter histories. */
+export function cleanBars(data: OHLCBar[], dropOutliers = true): OHLCBar[] {
   if (!data.length) return []
   const sorted = [...data].sort((a, b) => a.time.localeCompare(b.time))
   // Keep the latest version of any duplicate daily bar.
@@ -11,10 +12,18 @@ export function cleanBars(data: OHLCBar[]): OHLCBar[] {
 
   if (!deduped.length) return []
 
+  if (!dropOutliers) return deduped
   // Median-based outlier filter — removes anomalous bars (>80% deviation from median)
   const closes = [...deduped].map(b => b.close).sort((a, b) => a - b)
   const median = closes[Math.floor(closes.length / 2)]
   return deduped.filter(b => b.close >= median * 0.2 && b.close <= median * 5)
+}
+
+/** The chart prints timestamps in UTC, so intraday ones are shifted to show the viewer's local time. */
+export function chartTime(time: string): Time {
+  if (time.length === 10) return time
+  const date = new Date(time)
+  return (date.getTime() / 1000 - date.getTimezoneOffset() * 60) as UTCTimestamp
 }
 
 export function formatChartDate(time: Time): string {
@@ -73,7 +82,7 @@ export function withLatestQuote(bars: OHLCBar[], quote: AssetPrice | undefined, 
   // Crypto trades every day. For stocks a missing bar can mean a closed session.
   if (quote.type !== 'crypto') return bars
   return [...bars, {
-    time: today, open: last.close, close: quote.price,
+    time: last.time.length === 10 ? today : quote.lastUpdated, open: last.close, close: quote.price,
     high: Math.max(last.close, quote.price), low: Math.min(last.close, quote.price),
     source: quote.source, quality: quote.quality, lastUpdated: quote.lastUpdated,
   }]

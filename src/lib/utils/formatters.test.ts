@@ -25,11 +25,12 @@ describe('formatPrice', () => {
     expect(formatPrice(0.5)).toBe('0,500000')
   })
 
-  it('uses 4 decimals between 1 and 100', () => {
-    expect(formatPrice(99.999)).toBe('99,9990')
+  it('uses 4 decimals between 1 and 10', () => {
+    expect(formatPrice(4.14768)).toBe('4,1477')
   })
 
-  it('uses 2 decimals at 100 and above', () => {
+  it('uses 2 decimals at 10 and above', () => {
+    expect(formatPrice(92.5)).toBe('92,50')
     expect(formatPrice(100)).toBe('100,00')
     expect(formatPrice(1234.567)).toBe('1234,57')
   })
@@ -90,39 +91,18 @@ describe('formatVolume / formatMarketCap', () => {
     expect(formatVolume(999)).toBe('999')
   })
 
-  it('abbreviates thousands as K', () => {
-    expect(formatVolume(1_500)).toBe('1.50K')
-  })
-
-  it('has a rounding quirk right at the K/M boundary (documents current behavior, not asserting it\'s ideal)', () => {
-    // 999_999 / 1000 = 999.999, which toFixed(2) rounds up to "1000.00" --
-    // displays as "1000.00K" instead of rolling over to "1.00M". Harmless
-    // cosmetically but worth knowing about if someone "fixes" the threshold
-    // check later and wonders why this test starts failing.
-    expect(formatVolume(999_999)).toBe('1000.00K')
-  })
-
-  it('abbreviates millions as M', () => {
-    expect(formatVolume(2_500_000)).toBe('2.50M')
-  })
-
-  it('abbreviates billions as B', () => {
-    expect(formatVolume(3_200_000_000)).toBe('3.20B')
-  })
-
-  it('abbreviates trillions as T', () => {
-    expect(formatVolume(1_100_000_000_000)).toBe('1.10T')
+  it('shortens large numbers with Polish units', () => {
+    // Intl puts a no-break space before the unit.
+    const plain = (value: number) => formatVolume(value).replace(/\s/g, ' ')
+    expect(plain(1_500)).toBe('1,5 tys.')
+    expect(plain(999_999)).toBe('1 mln')
+    expect(plain(2_500_000)).toBe('2,5 mln')
+    expect(plain(3_210_000_000)).toBe('3,21 mld')
+    expect(plain(-1_100_000_000_000)).toMatch(/^[-−]1,1 bln$/)
   })
 
   it('formatMarketCap is just an alias for formatVolume', () => {
     expect(formatMarketCap(2_500_000)).toBe(formatVolume(2_500_000))
-  })
-
-  it('handles the exact boundary values without off-by-one errors', () => {
-    expect(formatVolume(1_000)).toBe('1.00K')
-    expect(formatVolume(1_000_000)).toBe('1.00M')
-    expect(formatVolume(1_000_000_000)).toBe('1.00B')
-    expect(formatVolume(1_000_000_000_000)).toBe('1.00T')
   })
 })
 

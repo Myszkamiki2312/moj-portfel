@@ -169,7 +169,7 @@ it('shows a delivered alert and opens only the dashboard when it is tapped', asy
 it('uses a neutral visible notification for a malformed payload', async () => {
   const worker = setupWorker()
   await worker.notification('push', { json: () => { throw new Error('Bad payload') } })
-  expect(worker.showNotification).toHaveBeenCalledWith('Terminal Rynkowy', {
+  expect(worker.showNotification).toHaveBeenCalledWith('Mój Portfel', {
     body: 'Otwórz dashboard, aby sprawdzić alerty cenowe.',
     icon: '/icon-192.png',
   })

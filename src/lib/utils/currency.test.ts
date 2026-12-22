@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildFxRates, convertMoney, convertPlnToBase, isPortfolioCurrency, isQuoteCurrency } from './currency'
+import { buildFxRates, convertMoney, isPortfolioCurrency, isQuoteCurrency } from './currency'
 import type { MarketIndex } from '@/types'
 
 const idx = (symbol: string, value: number): MarketIndex => ({
@@ -93,28 +93,6 @@ describe('buildFxRates', () => {
       idx('EURUSD', 1.1),
     ])
     expect(rates).toEqual({ PLN: 1 })
-  })
-})
-
-describe('convertPlnToBase', () => {
-  it('converts a PLN amount into USD using the given rate', () => {
-    const rates = buildFxRates([idx('USDPLN', 4)])
-    expect(convertPlnToBase(400, 'USD', rates)).toBe(100)
-  })
-
-  it('is a no-op for PLN to PLN', () => {
-    const rates = buildFxRates([])
-    expect(convertPlnToBase(123, 'PLN', rates)).toBe(123)
-  })
-
-  it('returns null when the target currency has no known rate', () => {
-    const rates = buildFxRates([])
-    expect(convertPlnToBase(100, 'EUR', rates)).toBeNull()
-  })
-
-  it('returns null for a non-finite PLN amount', () => {
-    const rates = buildFxRates([idx('USDPLN', 4)])
-    expect(convertPlnToBase(NaN, 'USD', rates)).toBeNull()
   })
 })
 

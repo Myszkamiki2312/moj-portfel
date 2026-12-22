@@ -17,6 +17,21 @@ describe('parsePortfolioBackup', () => {
     expect(parsed.baseCurrency).toBe('USD')
   })
 
+  it('keeps valid purchases and recomputes the totals from them', () => {
+    const { watchlist } = parsePortfolioBackup({ version: 1, watchlist: [{
+      symbol: 'AAPL', type: 'stock', quantity: 999, purchases: [
+        { date: '2026-02-03', quantity: 1, price: 100, fxToPln: 4, ratesToPln: { USD: 4, XXX: 1 } },
+        { date: '2026-02-31', quantity: 1, price: 200 },
+        { date: '2026-02-03', quantity: -1, price: 100 },
+      ],
+    }] })
+    expect(watchlist[0]).toMatchObject({ quantity: 2, avgPrice: 150 })
+    expect(watchlist[0].purchases).toEqual([
+      { quantity: 1, price: 200 },
+      { date: '2026-02-03', quantity: 1, price: 100, fxToPln: 4, ratesToPln: { USD: 4 } },
+    ])
+  })
+
   it('rejects a non-object payload', () => {
     expect(() => parsePortfolioBackup(null)).toThrow()
     expect(() => parsePortfolioBackup('not json')).toThrow()

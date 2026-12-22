@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getPrices } from '@/lib/adapters'
+import { cleanSymbol } from '@/lib/markets'
 import { getMockPrices } from '@/lib/adapters/mock'
 import { PRICE_SYMBOLS_PER_REQUEST } from '@/lib/utils/watchlistPrices'
 
@@ -18,7 +19,7 @@ export async function GET(req: NextRequest) {
 
   const symbols = symbolsParam.split(',').slice(0, PRICE_SYMBOLS_PER_REQUEST).map(s => {
     const [raw, type] = s.split(':')
-    const symbol = raw.replace(/[^A-Z0-9.\-]/gi, '').toUpperCase().slice(0, 12)
+    const symbol = cleanSymbol(raw)
     return { symbol, type: (type === 'stock' ? 'stock' : 'crypto') as 'stock' | 'crypto' }
   }).filter(s => s.symbol.length > 0)
 

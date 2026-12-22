@@ -1,7 +1,8 @@
-import type { AssetPrice, OHLCBar } from '@/types'
+import type { AssetPrice, DailyClose, OHLCBar } from '@/types'
 import { fetchCryptoPrices, fetchCryptoOHLC, getCoinId } from './coingecko'
 import { fetchStockQuote, fetchStockOHLC } from './finnhub'
-import { fetchYahooQuote, fetchYahooOHLC } from './yahoo'
+import { fetchYahooQuote, fetchYahooOHLC, fetchYahooRange, fetchYahooCloses } from './yahoo'
+import type { ChartRange } from '@/lib/markets'
 import { getMockPrices, getMockOHLC } from './mock'
 import { fetchTradingViewPrices } from './tradingview'
 
@@ -79,4 +80,29 @@ export async function getOHLC(symbol: string, type: 'stock' | 'crypto', days = 9
   }
 
   return getMockOHLC(symbol, days)
+}
+
+/** History for the chart. An empty result means no provider covers this range. */
+export async function getHistory(symbol: string, type: 'stock' | 'crypto', range: ChartRange): Promise<OHLCBar[]> {
+  const demo = () => range.intraday || range.days > 365 ? [] : getMockOHLC(symbol, range.days)
+  if (DEMO_MODE) return demo()
+
+  if (type === 'stock' || YAHOO_COINS.has(symbol)) {
+    const bars = await fetchYahooRange(type === 'stock' ? symbol : `${symbol}-USD`, range)
+    if (bars.length > 1) return bars
+  }
+  // Keyless CoinGecko history ends after a year.
+  if (type === 'crypto' && getCoinId(symbol) && range.days <= 365) {
+    const bars = await fetchCryptoOHLC(symbol, range.intraday && range.days > 1 ? 7 : range.days, range.intraday ? 'intraday' : 'day').catch(() => [])
+    const firstDay = range.id === 'YTD' ? `${new Date().getUTCFullYear()}-01-01` : ''
+    if (bars.length > 1) return bars.filter(bar => bar.time >= firstDay)
+  }
+  return demo()
+}
+
+export async function getDailyCloses(symbol: string, type: 'stock' | 'crypto', year: number): Promise<DailyClose[]> {
+  if (DEMO_MODE) return []
+  if (type === 'stock') return fetchYahooCloses(symbol, year)
+  if (YAHOO_COINS.has(symbol)) return fetchYahooCloses(`${symbol}-USD`, year)
+  return getCoinId(symbol) ? (await fetchCryptoOHLC(symbol, 365, 'day')).map(({ time, close }) => ({ time, close })) : []
 }

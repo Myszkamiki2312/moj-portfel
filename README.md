@@ -1,4 +1,4 @@
-# Terminal Rynkowy
+# Mój Portfel
 
 Prosty dashboard finansowy — Next.js 15, TypeScript, Tailwind CSS. Jasny i ciemny motyw, jawne oznaczenia jakości danych (na żywo, opóźnione, demo) oraz bezkluczowe źródła z bezpiecznym fallbackiem demonstracyjnym.
 
@@ -25,8 +25,14 @@ Prosty dashboard finansowy — Next.js 15, TypeScript, Tailwind CSS. Jasny i cie
 | Moduł | Opis |
 |-------|------|
 | **Portfel wielowalutowy** | Pozycje PLN/USD/EUR, historyczny kurs FX zakupu, wynik i P&L w wybranej walucie bazowej |
-| **Watchlista** | Lista obserwowanych aktywów (akcje + krypto), edytowalna, flash przy zmianie ceny |
-| **Wykres** | TradingView Lightweight Charts (Area), zakresy 7D/1M/3M/6M/1R, cena, statystyki dnia i znaczniki wiadomości |
+| **Wyszukiwarka** | Akcje i ETF-y z całego świata, indeksy, waluty, surowce i krypto; każde aktywo ma własny link (`?symbol=PKN.WA&type=stock`) |
+| **Watchlista** | Obserwowane aktywa, własne nazwane listy, flash przy zmianie ceny |
+| **Portfel** | Zakupy z datą, ilością i ceną (podpowiadaną z dnia zakupu), zysk po kursie z dnia zakupu, wykres wartości i wpłat |
+| **Rynki** | Polska, USA, Europa, Azja, waluty, surowce i krypto; kliknięcie otwiera wykres |
+| **Dane spółki** | Opis z Wikipedii, kluczowe wskaźniki, wyniki kwartalne i roczne, podobne aktywa |
+| **Ruchy na rynku** | Spółki rosnące, spadające i najaktywniejsze w Polsce i USA |
+| **Wyniki spółek** | Przewidywane terminy raportów w Polsce i USA |
+| **Wykres** | TradingView Lightweight Charts (linia lub świece), zakresy 1D/5D/1M/6M/YTD/1R/5L/MAX, porównanie do 4 aktywów, poprzednie zamknięcie i znaczniki wiadomości |
 | **Wiadomości** | Nagłówki rynkowe z RSS (Bankier, Money.pl, WSJ, Yahoo), filtr watchlisty, fallback mock |
 | **Kalendarz ekonomiczny** | Wydarzenia TradingView, polskie nazwy, filtry kraju i ważności + wyraźny fallback DEMO |
 | **Alerty cenowe** | Alerty powyżej/poniżej ceny, persystentne w localStorage |
@@ -509,7 +515,13 @@ bloomberg-dashboard/
     │   ├── page.tsx          # Układ strony
     │   └── api/
     │       ├── prices/       # GET /api/prices?symbols=BTC:crypto,AAPL:stock
-    │       ├── chart/        # GET /api/chart?symbol=BTC&type=crypto&days=90
+    │       ├── chart/        # GET /api/chart?symbol=BTC&type=crypto&range=1M
+    │       ├── search/       # GET /api/search?q=orlen
+    │       ├── details/      # GET /api/details?symbol=PKN.WA&type=stock
+    │       ├── about/        # GET /api/about?symbol=PKN.WA&type=stock
+    │       ├── closes/       # GET /api/closes?symbol=AAPL&type=stock&year=2024
+    │       ├── movers/       # GET /api/movers?market=pl
+    │       ├── earnings/     # GET /api/earnings?market=pl
     │       ├── news/         # GET /api/news — RSS + fallback mock
     │       ├── screener/     # GET /api/screener — RSI, trend, zmienność
     │       ├── calendar/     # GET /api/calendar — zdarzenia makro
@@ -562,7 +574,7 @@ Przeglądarka
     │                                    ├── Yahoo Finance (fallback akcji)
     │                                    └── mock.ts (fallback końcowy)
     │
-    ├── SWR (on-demand) → /api/chart → getOHLC()
+    ├── SWR (on-demand) → /api/chart → getHistory()
     │                                    ├── CoinGecko OHLCV
     │                                    ├── Finnhub candles
     │                                    └── mock generateOHLC()

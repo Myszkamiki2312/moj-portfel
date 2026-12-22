@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import useSWR from 'swr'
 import { clsx } from 'clsx'
+import { cleanSymbol as toSymbol } from '@/lib/markets'
 import { useStore } from '@/lib/store/useStore'
 import { formatPrice } from '@/lib/utils/formatters'
 import { displayWatchlistPrices, fetchWatchlistPrices, type WatchlistPricesError, watchlistPricesKey, watchlistPricesWarning } from '@/lib/utils/watchlistPrices'
@@ -23,7 +24,7 @@ export default function PriceAlerts() {
   const quotes = displayWatchlistPrices(cachedQuotes, pricesError)
   const pricesWarning = watchlistPricesWarning(pricesError)
   const quoteCurrencies = Object.fromEntries(quotes.filter(quote => quote.quality !== 'demo').map(quote => [quote.symbol, quote.currency]))
-  const cleanSymbol = symbol.trim().replace(/[^A-Z0-9.\-]/gi, '').toUpperCase().slice(0, 12)
+  const cleanSymbol = toSymbol(symbol)
   const currency = quoteCurrencies[cleanSymbol]
 
   const handleAdd = () => {

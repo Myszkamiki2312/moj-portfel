@@ -1,5 +1,7 @@
-import type { PortfolioCurrency, PriceAlert, WatchlistEntry } from '@/types'
+import type { PortfolioCurrency, PriceAlert, Purchase, WatchlistEntry } from '@/types'
+import { cleanSymbol } from '@/lib/markets'
 import { isPortfolioCurrency } from './currency'
+import { purchaseFields } from './portfolio'
 
 export interface PortfolioBackupV1 {
   version: 1
@@ -15,6 +17,30 @@ function optionalPositiveNumber(value: unknown): number | undefined {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined
 }
 
+function parsePurchases(value: unknown): Purchase[] {
+  if (!Array.isArray(value)) return []
+  return value.slice(0, 1000).flatMap<Purchase>(item => {
+    if (typeof item !== 'object' || item === null) return []
+    const raw = item as Record<string, unknown>
+    const quantity = optionalPositiveNumber(raw.quantity)
+    const price = optionalPositiveNumber(raw.price)
+    if (quantity === undefined || price === undefined) return []
+    const date = typeof raw.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.date) && raw.date >= '1970-01-01'
+      && new Date(`${raw.date}T00:00:00Z`).toJSON()?.startsWith(raw.date) ? raw.date : undefined
+    const fxToPln = optionalPositiveNumber(raw.fxToPln)
+    const rates = typeof raw.ratesToPln === 'object' && raw.ratesToPln !== null ? raw.ratesToPln as Record<string, unknown> : {}
+    const USD = optionalPositiveNumber(rates.USD)
+    const EUR = optionalPositiveNumber(rates.EUR)
+    return [{
+      ...(date ? { date } : {}),
+      quantity,
+      price,
+      ...(fxToPln ? { fxToPln } : {}),
+      ...(USD || EUR ? { ratesToPln: { ...(USD ? { USD } : {}), ...(EUR ? { EUR } : {}) } } : {}),
+    }]
+  })
+}
+
 function parseWatchlist(value: unknown): WatchlistEntry[] {
   if (!Array.isArray(value)) throw new Error('Plik nie zawiera prawidłowej watchlisty')
   const seen = new Set<string>()
@@ -22,7 +48,7 @@ function parseWatchlist(value: unknown): WatchlistEntry[] {
   const entries = value.flatMap<WatchlistEntry>(item => {
     if (typeof item !== 'object' || item === null) return []
     const raw = item as Record<string, unknown>
-    const symbol = String(raw.symbol ?? '').replace(/[^A-Z0-9.\-]/gi, '').toUpperCase().slice(0, 12)
+    const symbol = cleanSymbol(String(raw.symbol ?? ''))
     const type = raw.type === 'stock' || raw.type === 'crypto' ? raw.type : null
     if (!symbol || !type || seen.has(symbol)) return []
     seen.add(symbol)
@@ -30,6 +56,10 @@ function parseWatchlist(value: unknown): WatchlistEntry[] {
     const quantity = optionalPositiveNumber(raw.quantity)
     const avgPrice = optionalPositiveNumber(raw.avgPrice)
     const purchaseFxRateToPln = optionalPositiveNumber(raw.purchaseFxRateToPln)
+    const purchases = parsePurchases(raw.purchases)
+    const lists = Array.isArray(raw.lists)
+      ? [...new Set(raw.lists.filter((list): list is string => typeof list === 'string' && list.trim() !== '').map(list => list.trim().slice(0, 30)))].slice(0, 20)
+      : []
     return [{
       symbol,
       name: String(raw.name ?? symbol).slice(0, 100),
@@ -38,6 +68,8 @@ function parseWatchlist(value: unknown): WatchlistEntry[] {
       ...(quantity !== undefined ? { quantity } : {}),
       ...(avgPrice !== undefined ? { avgPrice } : {}),
       ...(purchaseFxRateToPln !== undefined ? { purchaseFxRateToPln } : {}),
+      ...(purchases.length ? purchaseFields(purchases) : {}),
+      ...(lists.length ? { lists } : {}),
     }]
   })
   if (value.length > 0 && entries.length === 0) throw new Error('Plik nie zawiera żadnego prawidłowego symbolu')
@@ -49,7 +81,7 @@ function parseAlerts(value: unknown): PriceAlert[] {
   return value.flatMap((item, index) => {
     if (typeof item !== 'object' || item === null) return []
     const raw = item as Record<string, unknown>
-    const symbol = String(raw.symbol ?? '').replace(/[^A-Z0-9.\-]/gi, '').toUpperCase().slice(0, 12)
+    const symbol = cleanSymbol(String(raw.symbol ?? ''))
     const targetPrice = Number(raw.targetPrice)
     const currency = typeof raw.currency === 'string' ? raw.currency.trim().toUpperCase() : ''
     const direction = raw.direction === 'above' || raw.direction === 'below' ? raw.direction : null

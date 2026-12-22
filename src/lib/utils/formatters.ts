@@ -1,7 +1,7 @@
 export function formatPrice(price: number, decimals?: number): string {
   if (!isFinite(price)) return '—'
   if (price === 0) return '0.00'
-  const d = decimals ?? (price < 1 ? 6 : price < 100 ? 4 : 2)
+  const d = decimals ?? (price < 1 ? 6 : price < 10 ? 4 : 2)
   return price.toLocaleString('pl-PL', {
     minimumFractionDigits: d,
     maximumFractionDigits: d,
@@ -24,13 +24,10 @@ export function formatPercent(value: number): string {
   return `${sign}${value.toFixed(2)}%`
 }
 
+const COMPACT = new Intl.NumberFormat('pl-PL', { notation: 'compact', maximumFractionDigits: 2 })
+
 export function formatVolume(value: number): string {
-  if (!isFinite(value)) return '—'
-  if (value >= 1e12) return `${(value / 1e12).toFixed(2)}T`
-  if (value >= 1e9) return `${(value / 1e9).toFixed(2)}B`
-  if (value >= 1e6) return `${(value / 1e6).toFixed(2)}M`
-  if (value >= 1e3) return `${(value / 1e3).toFixed(2)}K`
-  return value.toFixed(0)
+  return isFinite(value) ? COMPACT.format(value) : '—'
 }
 
 export function formatMarketCap(value: number): string {
@@ -69,4 +66,14 @@ export function formatRelativeTime(dateStr: string): string {
   if (diffMin < 60) return `${diffMin} min temu`
   if (diffHrs < 24) return `${diffHrs} godz. temu`
   return `${diffDays} dni temu`
+}
+
+/** Today's date where the user is, as 'YYYY-MM-DD'. */
+export function localDay(date = new Date()): string {
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 10)
+}
+
+/** '2026-03-05' as '5 mar 2026'. */
+export function formatDay(day: string): string {
+  return new Date(`${day}T00:00:00Z`).toLocaleDateString('pl-PL', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 }

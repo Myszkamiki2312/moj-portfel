@@ -1,19 +1,21 @@
 'use client'
 import PWAControls from '@/components/pwa/PWAControls'
+import { useStore } from '@/lib/store/useStore'
 import { useTheme } from '@/lib/hooks/useTheme'
 import SymbolSearch from './SymbolSearch'
 
 export default function Header() {
   const [theme, toggleTheme] = useTheme()
+  const setSelectedSymbol = useStore(state => state.setSelectedSymbol)
   const label = theme === 'dark' ? 'Włącz jasny motyw' : 'Włącz ciemny motyw'
 
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-page">
       <div className="mx-auto flex max-w-[1240px] items-center gap-3 px-4 py-3 sm:gap-6">
         <span className="shrink-0 text-lg font-semibold tracking-tight">
-          Terminal<span className="hidden font-normal text-muted sm:inline"> Rynkowy</span>
+          Mój <span className="font-normal text-muted">Portfel</span>
         </span>
-        <div className="mx-auto w-full max-w-xl"><SymbolSearch /></div>
+        <div className="mx-auto w-full max-w-xl"><SymbolSearch onSelect={item => setSelectedSymbol(item.symbol, item.type)} /></div>
         <PWAControls />
         <button type="button" onClick={toggleTheme} aria-label={label} title={label} className="shrink-0 rounded-full p-2 text-muted transition-colors hover:bg-hover">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

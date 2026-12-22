@@ -99,7 +99,7 @@ export async function fetchCryptoPrices(symbols: string[]): Promise<AssetPrice[]
 export async function fetchCryptoOHLC(
   symbol: string,
   days = 30,
-  resolution: 'source' | 'day' = 'source'
+  resolution: 'source' | 'day' | 'intraday' = 'source'
 ): Promise<OHLCBar[]> {
   const id = getCoinId(symbol)
   if (!id) throw new Error(`Unknown coin: ${symbol}`)
@@ -123,7 +123,7 @@ export async function fetchCryptoOHLC(
   const lastUpdated = new Date().toISOString()
   const bars: OHLCBar[] = candles.map(([ts, open, high, low, close]) => ({
     // The timestamp marks the end of the candle. A midnight close ends the previous UTC day.
-    time: new Date(aggregateDaily ? ts - 1 : ts).toISOString().slice(0, 10),
+    time: new Date(aggregateDaily ? ts - 1 : ts).toISOString().slice(0, resolution === 'intraday' ? undefined : 10),
     open,
     high,
     low,

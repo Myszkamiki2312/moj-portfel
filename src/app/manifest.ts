@@ -2,8 +2,8 @@ import type { MetadataRoute } from 'next'
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'Terminal Rynkowy — dashboard finansowy',
-    short_name: 'Terminal',
+    name: 'Mój Portfel — notowania i inwestycje',
+    short_name: 'Mój Portfel',
     description: 'Prywatny dashboard finansowy z portfelem, notowaniami i kalendarzem ekonomicznym.',
     start_url: '/',
     display: 'standalone',

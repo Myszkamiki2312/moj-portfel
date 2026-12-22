@@ -47,13 +47,3 @@ export function convertMoney(
   if (!Number.isFinite(amount) || !fromRate || !toRate) return null
   return amount * fromRate / toRate
 }
-
-export function convertPlnToBase(
-  amountPln: number,
-  to: PortfolioCurrency,
-  ratesToPln: FxRatesToPln
-): number | null {
-  const toRate = ratesToPln[to]
-  if (!Number.isFinite(amountPln) || !toRate) return null
-  return amountPln / toRate
-}
