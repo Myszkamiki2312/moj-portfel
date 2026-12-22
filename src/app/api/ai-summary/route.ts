@@ -1,10 +1,13 @@
 import { NextResponse } from 'next/server'
 import { getMockAISummary } from '@/lib/adapters/mock'
 import { getPrices } from '@/lib/adapters'
+import { isSectorQuote, SECTOR_SYMBOLS, sectorPerformance } from '@/lib/utils/sectors'
 import type { AssetPrice, MarketSummary } from '@/types'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+
+type SummaryText = Omit<MarketSummary, 'sectors'>
 
 const SUMMARY_SYMBOLS = [
   { symbol: 'BTC', type: 'crypto' as const },
@@ -33,12 +36,8 @@ function buildPrompt(prices: AssetPrice[]): string {
     'Jeżeli danych jest za mało, powiedz to wprost. ' +
     'Odpowiedz WYŁĄCZNIE jako obiekt JSON (bez markdown, bez komentarzy): ' +
     '{"sentiment":"bullish","sentimentScore":63,"summary":"2-3 zdania po polsku.",' +
-    '"keyPoints":["punkt 1","punkt 2","punkt 3"],' +
-    '"sectors":[{"name":"Technologia","performance":1.5},{"name":"Krypto","performance":-0.8},' +
-    '{"name":"Energia","performance":0.3},{"name":"Finanse","performance":0.7},' +
-    '{"name":"Zdrowie","performance":-0.2},{"name":"Przemysł","performance":0.4}]}. ' +
-    'sentiment: bullish/bearish/neutral. sentimentScore: liczba 0-100. ' +
-    'performance: liczba dziesiętna (procent dzienny, np. 1.5 lub -0.8). '
+    '"keyPoints":["punkt 1","punkt 2","punkt 3"]}. ' +
+    'sentiment: bullish/bearish/neutral. sentimentScore: liczba 0-100. '
   )
 }
 
@@ -46,7 +45,7 @@ async function loadPriceSnapshot(): Promise<AssetPrice[]> {
   let timeout: ReturnType<typeof setTimeout> | undefined
   try {
     return await Promise.race([
-      getPrices(SUMMARY_SYMBOLS),
+      getPrices([...SUMMARY_SYMBOLS, ...SECTOR_SYMBOLS]),
       new Promise<AssetPrice[]>(resolve => {
         timeout = setTimeout(() => resolve([]), 4500)
       }),
@@ -62,14 +61,17 @@ export async function GET() {
   const groqKey      = process.env.GROQ_API_KEY
   const anthropicKey = process.env.ANTHROPIC_API_KEY
   const openaiKey    = process.env.OPENAI_API_KEY
-  const prices = await loadPriceSnapshot()
+  const snapshot = await loadPriceSnapshot()
+  const prices = snapshot.filter(price => !isSectorQuote(price))
+  // Measured here so neither the model nor the rule-based text can invent them.
+  const sectors = sectorPerformance(snapshot)
 
   const AI_CACHE = { headers: { 'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600' } }
 
   // Kolejność: Groq (darmowy) → Anthropic → OpenAI → mock
   if (groqKey) {
     try {
-      return NextResponse.json(await fetchGroqSummary(groqKey, prices), AI_CACHE)
+      return NextResponse.json({ ...await fetchGroqSummary(groqKey, prices), sectors }, AI_CACHE)
     } catch (err) {
       console.error('Groq error:', err)
     }
@@ -77,7 +79,7 @@ export async function GET() {
 
   if (anthropicKey) {
     try {
-      return NextResponse.json(await fetchAnthropicSummary(anthropicKey, prices), AI_CACHE)
+      return NextResponse.json({ ...await fetchAnthropicSummary(anthropicKey, prices), sectors }, AI_CACHE)
     } catch (err) {
       console.error('Anthropic error:', err)
     }
@@ -85,13 +87,13 @@ export async function GET() {
 
   if (openaiKey) {
     try {
-      return NextResponse.json(await fetchOpenAISummary(openaiKey, prices), AI_CACHE)
+      return NextResponse.json({ ...await fetchOpenAISummary(openaiKey, prices), sectors }, AI_CACHE)
     } catch (err) {
       console.error('OpenAI error:', err)
     }
   }
 
-  return NextResponse.json(getMockAISummary(prices.length ? prices : undefined), {
+  return NextResponse.json({ ...getMockAISummary(prices.length ? prices : undefined), sectors }, {
     headers: { 'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600' },
   })
 }
@@ -107,7 +109,7 @@ function extractJSON(text: string): unknown | null {
   return null
 }
 
-function validateSummary(obj: unknown): obj is MarketSummary {
+function validateSummary(obj: unknown): obj is SummaryText {
   if (typeof obj !== 'object' || obj === null) return false
   const candidate = obj as Record<string, unknown>
   const validSentiments = ['bullish', 'bearish', 'neutral']
@@ -115,12 +117,11 @@ function validateSummary(obj: unknown): obj is MarketSummary {
     typeof candidate.summary === 'string' && candidate.summary.length > 0 &&
     validSentiments.includes(candidate.sentiment as string) &&
     typeof candidate.sentimentScore === 'number' && isFinite(candidate.sentimentScore) &&
-    Array.isArray(candidate.keyPoints) &&
-    Array.isArray(candidate.sectors)
+    Array.isArray(candidate.keyPoints)
   )
 }
 
-async function fetchGroqSummary(apiKey: string, prices: AssetPrice[]): Promise<MarketSummary> {
+async function fetchGroqSummary(apiKey: string, prices: AssetPrice[]): Promise<SummaryText> {
   const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
     headers: {
@@ -147,7 +148,7 @@ async function fetchGroqSummary(apiKey: string, prices: AssetPrice[]): Promise<M
   return { ...parsed, timestamp: new Date().toISOString(), isDemo: false, source: 'Groq + snapshot notowań' }
 }
 
-async function fetchAnthropicSummary(apiKey: string, prices: AssetPrice[]): Promise<MarketSummary> {
+async function fetchAnthropicSummary(apiKey: string, prices: AssetPrice[]): Promise<SummaryText> {
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: {
@@ -173,7 +174,7 @@ async function fetchAnthropicSummary(apiKey: string, prices: AssetPrice[]): Prom
   return { ...parsed, timestamp: new Date().toISOString(), isDemo: false, source: 'Anthropic + snapshot notowań' }
 }
 
-async function fetchOpenAISummary(apiKey: string, prices: AssetPrice[]): Promise<MarketSummary> {
+async function fetchOpenAISummary(apiKey: string, prices: AssetPrice[]): Promise<SummaryText> {
   const res = await fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
     headers: {

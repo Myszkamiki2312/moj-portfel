@@ -14,32 +14,37 @@ function mockFeeds(feeds: Record<string, string[]>) {
 }
 
 describe('GET /api/news', () => {
-  beforeEach(() => vi.stubEnv('NEXT_PUBLIC_DEMO_MODE', 'false'))
+  beforeEach(() => {
+    vi.stubEnv('NEXT_PUBLIC_DEMO_MODE', 'false')
+    vi.useFakeTimers({ now: new Date('2026-12-04T00:00:00Z'), toFake: ['Date'] })
+  })
   afterEach(() => {
+    vi.useRealTimers()
     vi.unstubAllEnvs()
     vi.unstubAllGlobals()
   })
 
-  it('keeps the newest Polish release when earlier feeds fill the limit', async () => {
+  it('puts the newest Polish release first and English headlines last', async () => {
     const older = (prefix: string) => Array.from({ length: 12 }, (_, i) =>
       rssItem(`${prefix} ${i + 1}`, new Date(Date.UTC(2026, 11, 1, i)).toISOString())
     )
     mockFeeds({
-      '/rss/wiadomosci.xml': older('Bankier'),
+      '/rss/waluty.xml': older('Bankier'),
       '/rss/gielda.xml': older('Giełda'),
       '/rss/wiadomosci_gospodarcze.xml': [rssItem('Najnowszy Money', '2026-12-02T10:00:00Z')],
-      '/rss/topstories': [rssItem('Newer English', '2026-12-03T10:00:00Z')],
+      '/rss/2.0/headline': [rssItem('Newer English', '2026-12-03T10:00:00Z')],
     })
 
     const news: NewsItem[] = await (await GET()).json()
-    expect(news).toHaveLength(24)
+    expect(news).toHaveLength(26)
     expect(news[0].title).toBe('Najnowszy Money')
-    expect(news.map(item => item.title)).not.toContain('Newer English')
+    // English stays available for the watchlist filter, but after every Polish item.
+    expect(news[25].title).toBe('Newer English')
   })
 
   it('selects by recency before applying the limit within an unsorted feed', async () => {
     mockFeeds({
-      '/rss/wiadomosci.xml': [
+      '/rss/waluty.xml': [
         ...Array.from({ length: 12 }, (_, i) =>
           rssItem(`Bankier ${i + 1}`, new Date(Date.UTC(2026, 11, 1, i)).toISOString())
         ),
@@ -55,8 +60,8 @@ describe('GET /api/news', () => {
 
   it('prefers Polish duplicates and appends the remaining English headlines by recency', async () => {
     mockFeeds({
-      '/rss/wiadomosci.xml': [rssItem('Rynek dzisiaj', '2026-12-01T10:00:00Z', 'https://news.example/market?pl')],
-      '/rss/topstories': [
+      '/rss/waluty.xml': [rssItem('Rynek dzisiaj', '2026-12-01T10:00:00Z', 'https://news.example/market?pl')],
+      '/rss/2.0/headline': [
         rssItem('Older English', '2026-12-02T08:00:00Z'),
         rssItem('Market today', '2026-12-03T08:00:00Z', 'https://news.example/market?en'),
         rssItem('RYNEK DZISIAJ!', '2026-12-03T07:00:00Z'),
@@ -66,5 +71,14 @@ describe('GET /api/news', () => {
 
     const news: NewsItem[] = await (await GET()).json()
     expect(news.map(item => item.title)).toEqual(['Rynek dzisiaj', 'Newer English', 'Older English'])
+  })
+
+  it('drops headlines from a feed that stopped updating', async () => {
+    mockFeeds({
+      '/rss/gielda.xml': [rssItem('Świeża', '2026-12-03T10:00:00Z')],
+      '/public/rss/RSSMarketsMain': [rssItem('Abandoned', '2025-01-27T10:00:00Z')],
+    })
+    const news: NewsItem[] = await (await GET()).json()
+    expect(news.map(item => item.title)).toEqual(['Świeża'])
   })
 })

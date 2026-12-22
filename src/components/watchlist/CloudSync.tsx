@@ -100,7 +100,7 @@ export default function CloudSync() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className={configured ? 'border border-[#333] px-1.5 py-0.5 text-[#777] hover:text-[#00cccc] hover:border-[#00cccc]' : 'border border-[#222] px-1.5 py-0.5 text-[#333]'}
+        className={configured ? 'border border-[#333] px-1.5 py-0.5 text-terminal-muted hover:text-[#00cccc] hover:border-[#00cccc]' : 'border border-[#222] px-1.5 py-0.5 text-terminal-dim'}
         title={configured ? 'Logowanie i synchronizacja Supabase' : 'Wymaga konfiguracji Supabase'}
       >
         CHMURA{session ? ' ●' : ''}
@@ -111,7 +111,7 @@ export default function CloudSync() {
           <div className="w-full max-w-sm border border-[#333] bg-[#080808] p-3 text-[11px] shadow-2xl">
             <div className="flex items-center justify-between border-b border-[#1c1c1c] pb-2 mb-3">
               <span className="text-[#ffaa00] font-bold tracking-widest">SYNCHRONIZACJA SUPABASE</span>
-              <button onClick={() => setOpen(false)} className="text-[#555] hover:text-[#ff0040]">✕</button>
+              <button onClick={() => setOpen(false)} className="text-terminal-dim hover:text-[#ff0040]">✕</button>
             </div>
 
             {!configured ? (
@@ -132,12 +132,12 @@ export default function CloudSync() {
               </div>
             ) : (
               <div className="flex flex-col gap-2">
-                <div className="text-[#777]">Konto: <span className="text-[#c8c8c8]">{session.user.email ?? session.user.id}</span></div>
+                <div className="text-terminal-muted">Konto: <span className="text-[#c8c8c8]">{session.user.email ?? session.user.id}</span></div>
                 <div className="grid grid-cols-2 gap-2">
                   <button disabled={busy} onClick={() => void push()} className="border border-[#00cccc] text-[#00cccc] py-1 disabled:opacity-30">WYŚLIJ ↑</button>
                   <button disabled={busy} onClick={() => void pull()} className="border border-[#00ff41] text-[#00ff41] py-1 disabled:opacity-30">POBIERZ ↓</button>
                 </div>
-                <button onClick={signOut} className="border border-[#333] text-[#555] py-1 hover:text-[#ff0040]">WYLOGUJ</button>
+                <button onClick={signOut} className="border border-[#333] text-terminal-dim py-1 hover:text-[#ff0040]">WYLOGUJ</button>
               </div>
             )}
             {message && <div className="mt-3 border-t border-[#1c1c1c] pt-2 text-[#ffaa00]">{message}</div>}

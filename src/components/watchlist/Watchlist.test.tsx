@@ -6,7 +6,7 @@ import { useStore } from '@/lib/store/useStore'
 import type { AssetPrice, MarketIndex, WatchlistEntry } from '@/types'
 import Watchlist from './Watchlist'
 
-const baseQuote = { name: 'Test quote', type: 'stock' as const, change24h: 0, changePercent24h: 0, volume24h: 0, marketCap: 0, lastUpdated: '2026-12-04T08:00:00Z' }
+const baseQuote = { name: 'Test quote', type: 'stock' as const, change24h: 0, changePercent24h: 0, turnover24h: 0, marketCap: 0, lastUpdated: '2026-12-04T08:00:00Z' }
 const gbpRate: MarketIndex = { symbol: 'GBPPLN', name: 'GBP/PLN', value: 5, change: 0, pct: 0, quality: 'delayed' }
 
 async function observeWatchlist(watchlist: WatchlistEntry[], quotes: AssetPrice[], verify: (container: HTMLDivElement, setFx: (rates: MarketIndex[]) => Promise<unknown>) => void | Promise<void>) {

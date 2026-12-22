@@ -1,4 +1,4 @@
-# Bloomberg Dashboard
+# Terminal Rynkowy
 
 Finansowy dashboard inspirowany terminalami rynkowymi — Next.js 15, TypeScript, Tailwind CSS. Ciemny styl terminalowy, jawne oznaczenia jakości danych (`LIVE`, `OPÓŹNIONE`, `DEMO`) oraz bezkluczowe źródła z bezpiecznym fallbackiem demonstracyjnym.
 
@@ -28,16 +28,16 @@ Finansowy dashboard inspirowany terminalami rynkowymi — Next.js 15, TypeScript
 | **Watchlista** | Lista obserwowanych aktywów (akcje + krypto), edytowalna, flash przy zmianie ceny |
 | **Wykres** | TradingView Lightweight Charts (Area), timeframe 1M/3M/6M/1Y, OHLC nagłówek |
 | **Ticker tape** | Scrollujący pasek cen u góry ekranu, auto-odświeżanie 30 s |
-| **Wiadomości** | Panel z newsami z Yahoo Finance RSS + fallback mock |
+| **Wiadomości** | Nagłówki rynkowe z RSS (Bankier, Money.pl, WSJ, Yahoo), filtr watchlisty, fallback mock |
 | **Pasek newsów** | Scrollujące nagłówki na dole ekranu |
 | **Kalendarz ekonomiczny** | Wydarzenia TradingView, polskie nazwy, filtry kraju i ważności + wyraźny fallback DEMO |
 | **Alerty cenowe** | Alerty powyżej/poniżej ceny, persystentne w localStorage |
-| **AI Podsumowanie** | Analiza sentymentu uziemiona w bieżącym snapshotcie cen lub jawne podsumowanie regułowe DEMO |
-| **Screener rynku** | Tabela z wolumenem, RSI(14), mini-bar RSI, trendem, zmiennością |
+| **AI Podsumowanie** | Analiza sentymentu uziemiona w bieżącym snapshotcie cen lub jawne podsumowanie regułowe; sektory liczone z notowań ETF-ów SPDR |
+| **Screener rynku** | Tabela z wartością obrotu, RSI(14), mini-bar RSI, trendem, zmiennością |
 | **Przegląd rynku** | Indeksy globalne, dominacja BTC, Indeks Strachu & Chciwości |
 | **Status bar** | 8 indeksów rynkowych, 4 zegary stref czasowych, status giełdy |
 | **Panel skrótów** | Modal `?` z listą skrótów klawiszowych |
-| **Pasek funkcyjny** | Bloomberg-style F1–F8 + przycisk skrótów na dole |
+| **Pasek funkcyjny** | F1–F8 powiększa panel na cały obszar roboczy, ponowne naciśnięcie lub ESC przywraca układ |
 | **Tryb kompaktowy** | Pionowy układ z nawigacją dla telefonów, tabletów i wąskich okien |
 | **Kopie portfela** | Eksport JSON/CSV, walidowany import JSON i opcjonalna synchronizacja przez Supabase |
 | **PWA** | Instalacja na telefonie/komputerze, shell offline i powiadomienia alertów przez service worker |
@@ -179,10 +179,12 @@ Dla spółek z GPW używaj symbolu Yahoo z sufiksem `.WA`, np. `CDR.WA` lub `PKN
 ### Wiadomości — RSS (bez klucza)
 
 **Źródła (priorytet: PL → EN):**
-- Bankier.pl — wiadomości ogólne + giełdowe
+- Bankier.pl — giełda + waluty
 - Money.pl — wiadomości gospodarcze
 - WSJ Markets — Wall Street Journal
-- Yahoo Finance — top stories + krypto
+- Yahoo Finance — spółki z domyślnej watchlisty + krypto
+
+Nagłówki starsze niż 7 dni są pomijane. Filtr `MOJE` pokazuje tylko aktywa z watchlisty.
 
 **Typ dostępu:** Publiczne feedy RSS, brak klucza  
 **Odświeżanie:** Co 5 minut  

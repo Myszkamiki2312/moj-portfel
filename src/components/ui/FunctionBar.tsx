@@ -1,4 +1,5 @@
 'use client'
+import { clsx } from 'clsx'
 import PWAControls from '@/components/pwa/PWAControls'
 
 interface FnItem {
@@ -7,7 +8,7 @@ interface FnItem {
   panelId: string
 }
 
-const FN_KEYS: FnItem[] = [
+export const FN_KEYS: FnItem[] = [
   { key: 'F1', label: 'WATCHLISTA', panelId: 'p-watchlista' },
   { key: 'F2', label: 'WYKRES',     panelId: 'p-wykres' },
   { key: 'F3', label: 'WIADOMOŚCI', panelId: 'p-wiadomosci' },
@@ -18,27 +19,15 @@ const FN_KEYS: FnItem[] = [
   { key: 'F8', label: 'RYNEK',      panelId: 'p-rynek' },
 ]
 
-function flashPanel(panelId: string) {
-  const el = document.getElementById(panelId)
-  if (!el) {
-    console.warn('[FunctionBar] panel not found:', panelId, '— IDs on page:', Array.from(document.querySelectorAll('[id^="p-"]')).map(e => e.id))
-    return
-  }
-  // Direct style manipulation — no CSS class dependency
-  el.style.outline = '2px solid #00ff41'
-  el.style.outlineOffset = '-2px'
-  el.style.transition = 'outline 0.1s'
-  setTimeout(() => {
-    el.style.outline = '2px solid transparent'
-    setTimeout(() => { el.style.outline = ''; el.style.outlineOffset = ''; el.style.transition = '' }, 400)
-  }, 600)
-}
-
 export default function FunctionBar({
+  activePanel,
+  onPanelToggle,
   onHelpOpen,
   readableMode = false,
   onReadableModeToggle,
 }: {
+  activePanel: string | null
+  onPanelToggle: (panelId: string) => void
   onHelpOpen?: () => void
   readableMode?: boolean
   onReadableModeToggle?: () => void
@@ -52,16 +41,21 @@ export default function FunctionBar({
         {FN_KEYS.map(fn => (
           <button
             key={fn.key}
-            onClick={() => flashPanel(fn.panelId)}
-            className="flex items-center px-2 gap-1.5 hover:bg-[#0f0f0f] active:bg-[#1a1a1a] cursor-pointer select-none transition-colors"
-            title={`${fn.key}: przejdź do panelu ${fn.label}`}
+            type="button"
+            onClick={() => onPanelToggle(fn.panelId)}
+            aria-pressed={activePanel === fn.panelId}
+            className={clsx(
+              'flex items-center px-2 gap-1.5 active:bg-[#1a1a1a] cursor-pointer select-none transition-colors',
+              activePanel === fn.panelId ? 'bg-[#0d1a0d] shadow-[inset_0_2px_0_#00ff41]' : 'hover:bg-[#0f0f0f]'
+            )}
+            title={`${fn.key}: ${activePanel === fn.panelId ? 'przywróć układ' : `powiększ panel ${fn.label}`}`}
           >
             <span className="fn-key">{fn.key}</span>
             <span className="fn-label">{fn.label}</span>
           </button>
         ))}
       </div>
-      <div className="flex items-center gap-4 px-3 border-l border-[#1c1c1c] text-[10px] text-[#444] shrink-0">
+      <div className="flex items-center gap-4 px-3 border-l border-[#1c1c1c] text-[10px] text-terminal-dim shrink-0">
         <span>ESC:ZAMKNIJ</span>
         <PWAControls />
         <button
@@ -80,7 +74,7 @@ export default function FunctionBar({
           <span className="kbd">?</span>
           <span>SKRÓTY</span>
         </button>
-        <span className="text-[#222]">v0.1.0</span>
+        <span className="text-terminal-dim">v0.1.0</span>
       </div>
     </div>
   )

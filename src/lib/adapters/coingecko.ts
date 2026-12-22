@@ -84,7 +84,7 @@ export async function fetchCryptoPrices(symbols: string[]): Promise<AssetPrice[]
         price: currentPrice,
         change24h: currentPrice - prevPrice,
         changePercent24h: changePct,
-        volume24h: d.usd_24h_vol ?? 0,
+        turnover24h: d.usd_24h_vol ?? 0,
         marketCap: d.usd_market_cap ?? 0,
         type: 'crypto' as const,
         currency: 'USD',

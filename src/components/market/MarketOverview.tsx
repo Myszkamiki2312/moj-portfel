@@ -4,6 +4,7 @@ import { clsx } from 'clsx'
 import type { AssetPrice, MarketIndex } from '@/types'
 import TerminalCard from '@/components/ui/TerminalCard'
 import { formatPrice, formatVolume } from '@/lib/utils/formatters'
+import { useWatchlistQuotes } from '@/lib/hooks/useWatchlistQuotes'
 import { SkeletonBlock } from '@/components/ui/Skeleton'
 
 const fetcher = (url: string) => fetch(url).then(r => r.json())
@@ -11,11 +12,16 @@ const fetcher = (url: string) => fetch(url).then(r => r.json())
 const OVERVIEW_SYMBOLS = 'BTC:crypto,ETH:crypto,SOL:crypto,AAPL:stock,NVDA:stock,MSFT:stock'
 
 export default function MarketOverview() {
-  const { data: prices = [], isLoading: pricesLoading } = useSWR<AssetPrice[]>(
+  const { data: ownPrices = [], isLoading: pricesLoading } = useSWR<AssetPrice[]>(
     `/api/prices?symbols=${OVERVIEW_SYMBOLS}`,
     fetcher,
     { refreshInterval: 30000, revalidateOnFocus: false }
   )
+  const quoteFor = useWatchlistQuotes()
+  const prices = ownPrices.map(own => {
+    const shared = quoteFor(own.symbol, own.type)
+    return shared && (shared.quality !== 'demo' || own.quality === 'demo') ? shared : own
+  })
   const { data: indices = [] } = useSWR<MarketIndex[]>('/api/indices', fetcher, { refreshInterval: 60000, revalidateOnFocus: false })
   const { data: fngData } = useSWR<{ value: number; label: string }>(
     '/api/fng', fetcher, { refreshInterval: 3600000, revalidateOnFocus: false }
@@ -44,7 +50,7 @@ export default function MarketOverview() {
 
         {/* Indices table */}
         <div className="border-b border-[#1c1c1c]">
-          <div className="px-2 py-1 text-[9px] text-[#444] uppercase tracking-widest bg-[#050505]">
+          <div className="px-2 py-1 text-[9px] text-terminal-dim uppercase tracking-widest bg-[#050505]">
             Indeksy
           </div>
           {indices.length === 0 ? <SkeletonBlock rows={8} cols={2} /> : indices.map(idx => {
@@ -56,7 +62,7 @@ export default function MarketOverview() {
                 className="flex items-center justify-between px-2 py-1 border-b border-[#0f0f0f] hover:bg-[#0f0f0f] text-[10px]"
                 title={`${idx.source ?? 'Nieznane źródło'}${idx.lastUpdated ? ` · ${new Date(idx.lastUpdated).toLocaleTimeString('pl-PL')}` : ''}`}
               >
-                <span className="text-[#888]">{idx.symbol}</span>
+                <span className="text-terminal-muted">{idx.symbol}</span>
                 <div className="flex items-center gap-3">
                   <span className="num text-[#c8c8c8]">{idx.value.toLocaleString('pl-PL', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}</span>
                   <span className={clsx('num font-bold w-14 text-right', pos ? 'text-[#00ff41]' : 'text-[#ff0040]')}>
@@ -70,7 +76,7 @@ export default function MarketOverview() {
 
         {/* Crypto prices */}
         <div className="border-b border-[#1c1c1c]">
-          <div className="px-2 py-1 text-[9px] text-[#444] uppercase tracking-widest bg-[#050505]">
+          <div className="px-2 py-1 text-[9px] text-terminal-dim uppercase tracking-widest bg-[#050505]">
             Krypto
           </div>
           {pricesLoading && prices.length === 0 ? <SkeletonBlock rows={3} cols={2} /> : (
@@ -82,7 +88,7 @@ export default function MarketOverview() {
 
         {/* Stock prices */}
         <div className="border-b border-[#1c1c1c]">
-          <div className="px-2 py-1 text-[9px] text-[#444] uppercase tracking-widest bg-[#050505]">
+          <div className="px-2 py-1 text-[9px] text-terminal-dim uppercase tracking-widest bg-[#050505]">
             Akcje US
           </div>
           {pricesLoading && prices.length === 0 ? <SkeletonBlock rows={3} cols={2} /> : (
@@ -96,11 +102,11 @@ export default function MarketOverview() {
         {btcDom > 0 && (
           <div className="px-2 py-1.5 border-b border-[#1c1c1c]">
             <div className="flex items-center justify-between text-[10px] mb-1">
-              <span className="text-[#888]">Dominacja BTC</span>
+              <span className="text-terminal-muted">Dominacja BTC</span>
               <div className="flex items-center gap-2">
                 {globalData?.totalMarketCapUsd ? (
-                  <span className="text-[#444] text-[9px]">
-                    Total: <span className="text-[#666]">{formatVolume(globalData.totalMarketCapUsd)}</span>
+                  <span className="text-terminal-dim text-[9px]">
+                    Total: <span className="text-terminal-muted">{formatVolume(globalData.totalMarketCapUsd)}</span>
                   </span>
                 ) : null}
                 <span className="num font-bold text-[#ffaa00]">{btcDom.toFixed(1)}%</span>
@@ -115,7 +121,7 @@ export default function MarketOverview() {
         {/* Fear & Greed */}
         <div className="px-2 py-1.5">
           <div className="flex items-center justify-between text-[10px] mb-1">
-            <span className="text-[#888]">Strach & Chciwość</span>
+            <span className="text-terminal-muted">Strach & Chciwość</span>
             <span className={clsx('num font-bold', fg > 50 ? 'text-[#00ff41]' : fg < 50 ? 'text-[#ff0040]' : 'text-[#ffaa00]')}>
               {fg > 0 ? fg : '—'} · {fgLabel}
             </span>
@@ -134,7 +140,7 @@ export default function MarketOverview() {
               />
             </div>
           )}
-          <div className="flex justify-between text-[8px] text-[#333] mt-0.5">
+          <div className="flex justify-between text-[8px] text-terminal-dim mt-0.5">
             <span>Strach</span>
             <span>Neutralny</span>
             <span>Chciwość</span>
@@ -154,11 +160,11 @@ function AssetRow({ asset }: { asset: AssetPrice }) {
       <div>
         <span className="font-bold text-[#ffaa00]">{asset.symbol}</span>
         {asset.marketCap > 0 && (
-          <span className="text-[8px] text-[#444] ml-1">{formatVolume(asset.marketCap)}</span>
+          <span className="text-[8px] text-terminal-dim ml-1">{formatVolume(asset.marketCap)}</span>
         )}
       </div>
       <div className="flex items-center gap-3">
-        <span className="num text-[#c8c8c8]">{formatPrice(asset.price)}</span>
+        <span className="num text-[#c8c8c8]">{formatPrice(asset.price)} <span className="text-[9px] text-terminal-dim">{asset.currency}</span></span>
         <span className={clsx('num font-bold w-14 text-right', asset.changePercent24h >= 0 ? 'text-[#00ff41]' : 'text-[#ff0040]')}>
           {asset.changePercent24h >= 0 ? '+' : ''}{asset.changePercent24h.toFixed(2)}%
         </span>

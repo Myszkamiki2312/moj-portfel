@@ -18,7 +18,7 @@ export default function Ticker() {
   const pricesWarning = watchlistPricesWarning(error)
 
   if (!prices.length) return (
-    <div role="status" className="bg-black border-b border-[#1c1c1c] shrink-0 flex items-center px-3 text-[10px] text-[#444]" style={{ height: 22 }}>
+    <div role="status" className="bg-black border-b border-[#1c1c1c] shrink-0 flex items-center px-3 text-[10px] text-terminal-dim" style={{ height: 22 }}>
       {pricesWarning ? <span className="text-[#ff0040]">⚠ {pricesWarning}</span> : isLoading ? (
         <><span className="blink text-[#00ff41] mr-2">█</span> Wczytywanie danych rynkowych...</>
       ) : 'Brak notowań'}
@@ -57,7 +57,7 @@ export default function Ticker() {
                 {p.type === 'crypto' ? 'C' : 'S'}
               </span>
               <span className="font-bold text-[#ffaa00]">{p.symbol}</span>
-              <span className="num text-[#c8c8c8]">{formatPrice(p.price)}</span>
+              <span className="num text-[#c8c8c8]">{formatPrice(p.price)} <span className="text-[9px] text-terminal-dim">{p.currency}</span></span>
               <span className={clsx('num font-bold', p.changePercent24h >= 0 ? 'text-[#00ff41]' : 'text-[#ff0040]')}>
                 {p.changePercent24h >= 0 ? '▲' : '▼'} {Math.abs(p.changePercent24h).toFixed(2)}%
               </span>

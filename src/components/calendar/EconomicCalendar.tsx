@@ -28,7 +28,7 @@ const fetcher = async (url: string) => {
 const IMPORTANCE_CONFIG = {
   high: { label: '●●●', color: 'text-[#ff0040]' },
   medium: { label: '●●○', color: 'text-[#ffaa00]' },
-  low: { label: '●○○', color: 'text-[#555]' },
+  low: { label: '●○○', color: 'text-terminal-dim' },
 }
 
 const COUNTRY_LABELS: Record<string, string> = {
@@ -89,7 +89,7 @@ export default function EconomicCalendar() {
     >
       <div className={clsx(
         'px-3 py-1 border-b border-[#1c1c1c] text-[9px]',
-        hasDemoData ? 'text-[#ffaa00]' : 'text-[#555]'
+        hasDemoData ? 'text-[#ffaa00]' : 'text-terminal-dim'
       )}>
         {hasDemoData
           ? 'Fallback demonstracyjny · harmonogram nie jest aktualnym kalendarzem'
@@ -99,7 +99,7 @@ export default function EconomicCalendar() {
         <select
           value={countryFilter}
           onChange={event => setCountryFilter(event.target.value)}
-          className="bg-black border border-[#2a2a2a] text-[#888] px-1 py-0.5 outline-none focus:border-[#ffaa00] max-w-32"
+          className="bg-black border border-[#2a2a2a] text-terminal-muted px-1 py-0.5 outline-none focus:border-[#ffaa00] max-w-32"
           aria-label="Filtr kraju"
         >
           <option value="ALL">Wszystkie kraje</option>
@@ -116,14 +116,14 @@ export default function EconomicCalendar() {
               'border px-1.5 py-0.5 transition-colors',
               importanceFilter === importance
                 ? 'border-[#ffaa00] text-[#ffaa00]'
-                : 'border-[#222] text-[#444] hover:text-[#888]'
+                : 'border-[#222] text-terminal-dim hover:text-terminal-text'
             )}
             aria-pressed={importanceFilter === importance}
           >
             {importance === 'all' ? 'WSZ.' : IMPORTANCE_CONFIG[importance].label}
           </button>
         ))}
-        <span className="text-[#444] ml-auto">{visibleEvents.length}/{events.length}</span>
+        <span className="text-terminal-dim ml-auto">{visibleEvents.length}/{events.length}</span>
       </div>
       {error && (
         <div role="status" className={clsx(
@@ -138,7 +138,7 @@ export default function EconomicCalendar() {
       {loadFailed ? null : isLoading && !hasEvents ? (
         <SkeletonBlock rows={6} cols={3} />
       ) : visibleEvents.length === 0 ? (
-        <div className="p-3 text-[#555] text-[11px]">Brak wydarzeń dla wybranych filtrów.</div>
+        <div className="p-3 text-terminal-dim text-[11px]">Brak wydarzeń dla wybranych filtrów.</div>
       ) : (
       <div className="flex flex-col divide-y divide-[#1c1c1c]">
         {sortedDays.map(([date, dayEvents]) => (
@@ -162,22 +162,22 @@ export default function EconomicCalendar() {
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-1.5 mb-0.5">
                         <span className="text-[11px]">{event.flag}</span>
-                        <span className="text-[#555] text-[10px]">{event.time}</span>
+                        <span className="text-terminal-dim text-[10px]">{event.time}</span>
                         <span className="text-[#c8c8c8] text-[11px] truncate">{event.event}</span>
                       </div>
                       <div className="flex gap-3 text-[10px]">
                         {event.forecast && (
-                          <span className="text-[#555]">
+                          <span className="text-terminal-dim">
                             Prognoza: <span className="text-[#c8c8c8]">{event.forecast}</span>
                           </span>
                         )}
                         {event.previous && (
-                          <span className="text-[#555]">
+                          <span className="text-terminal-dim">
                             Poprz.: <span className="text-[#c8c8c8]">{event.previous}</span>
                           </span>
                         )}
                         {hasActual && (
-                          <span className="text-[#555]">
+                          <span className="text-terminal-dim">
                             Odczyt:{' '}
                             <span className={clsx('font-bold', readingColor(event))}>
                               {event.actual}
@@ -190,7 +190,7 @@ export default function EconomicCalendar() {
                           href={event.sourceUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="text-[9px] text-[#333] hover:text-[#00cccc] transition-colors"
+                          className="text-[9px] text-terminal-dim hover:text-[#00cccc] transition-colors"
                         >
                           źródło ↗
                         </a>

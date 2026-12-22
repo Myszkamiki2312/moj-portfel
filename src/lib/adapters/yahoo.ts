@@ -100,7 +100,7 @@ export async function fetchYahooQuote(symbol: string): Promise<AssetPrice | null
       price: current,
       change24h: change,
       changePercent24h: changePct,
-      volume24h: meta?.regularMarketVolume ?? 0,
+      turnover24h: (meta?.regularMarketVolume ?? 0) * current,
       marketCap: 0,
       type: 'stock',
       currency,

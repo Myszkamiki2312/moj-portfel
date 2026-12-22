@@ -12,12 +12,19 @@ interface FeedConfig {
 }
 
 // Polskie źródła pierwsze — angielskie jako uzupełnienie
+// Room for the English feeds after the Polish ones: they carry most headlines
+// about US stocks and crypto, which the watchlist filter depends on.
+const MAX_NEWS = 60
+// Some feeds stop updating without going away.
+const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
+
 const RSS_FEEDS: FeedConfig[] = [
-  { url: 'https://www.bankier.pl/rss/wiadomosci.xml',          source: 'Bankier.pl',     lang: 'pl' },
   { url: 'https://www.bankier.pl/rss/gielda.xml',              source: 'Bankier Giełda', lang: 'pl' },
+  { url: 'https://www.bankier.pl/rss/waluty.xml',              source: 'Bankier Waluty', lang: 'pl' },
   { url: 'https://www.money.pl/rss/wiadomosci_gospodarcze.xml',source: 'Money.pl',       lang: 'pl' },
-  { url: 'https://feeds.a.dj.com/rss/RSSMarketsMain.xml',      source: 'WSJ Markets',    lang: 'en' },
-  { url: 'https://finance.yahoo.com/rss/topstories',            source: 'Yahoo Finance',  lang: 'en' },
+  { url: 'https://feeds.content.dowjones.io/public/rss/RSSMarketsMain', source: 'WSJ Markets',    lang: 'en' },
+  { url: 'https://feeds.finance.yahoo.com/rss/2.0/headline?s=AAPL,NVDA,TSLA,MSFT&region=US&lang=en-US',
+                                                                source: 'Yahoo Finance',  lang: 'en' },
   { url: 'https://feeds.finance.yahoo.com/rss/2.0/headline?s=BTC-USD,ETH-USD&region=US&lang=en-US',
                                                                 source: 'Yahoo Crypto',   lang: 'en' },
 ]
@@ -134,7 +141,9 @@ export async function GET() {
   }
 
   // Prefer Polish, fill remainder with English if needed
+  const oldest = Date.now() - MAX_AGE_MS
   const combined = [...plNews.sort(newestFirst), ...enNews.sort(newestFirst)]
+    .filter(item => new Date(item.publishedAt).getTime() >= oldest)
 
   if (combined.length === 0) {
     return NextResponse.json(getMockNews(), {
@@ -154,7 +163,7 @@ export async function GET() {
   })
 
   // Remove internal lang tag before sending to client
-  const output = unique.slice(0, 24).map(({ category: _c, ...item }) => item)
+  const output = unique.slice(0, MAX_NEWS).map(({ category: _c, ...item }) => item)
 
   return NextResponse.json(output, {
     headers: { 'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600' },

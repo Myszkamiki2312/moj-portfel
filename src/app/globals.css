@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -14,7 +12,7 @@
 html, body {
   background-color: #080808;
   color: #c8c8c8;
-  font-family: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', Consolas, monospace;
+  font-family: var(--font-mono), 'Fira Code', 'Cascadia Code', Consolas, monospace;
   overflow: hidden;
 }
 
@@ -144,20 +142,12 @@ body::before {
   font-size: 10px;
 }
 
-/* Optional readability mode: keep the dense terminal layout while lifting
-   the smallest labels by one pixel. The user can toggle it from the UI. */
-html[data-density='comfortable'] .text-\[8px\]  { font-size: 9px !important; }
+/* Readability mode (default): lift the smallest labels while keeping the dense
+   layout. The user can switch back to the compact sizes from the UI. */
+html[data-density='comfortable'] .text-\[8px\]  { font-size: 10px !important; }
 html[data-density='comfortable'] .text-\[9px\]  { font-size: 10px !important; }
 html[data-density='comfortable'] .text-\[10px\] { font-size: 11px !important; }
 html[data-density='comfortable'] .text-\[11px\] { font-size: 12px !important; }
-
-/* F-key panel flash */
-@keyframes panel-fn-flash {
-  0%   { box-shadow: inset 0 0 0 2px #00ff41; }
-  60%  { box-shadow: inset 0 0 0 2px #00ff41; }
-  100% { box-shadow: inset 0 0 0 0px transparent; }
-}
-.panel-fn-flash { animation: panel-fn-flash 0.8s ease-out; }
 
 input[type='number']::-webkit-inner-spin-button,
 input[type='number']::-webkit-outer-spin-button { -webkit-appearance: none; }

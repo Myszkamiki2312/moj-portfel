@@ -2,8 +2,8 @@ import type { MetadataRoute } from 'next'
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'Bloomberg Dashboard — Terminal Finansowy',
-    short_name: 'BD Terminal',
+    name: 'Terminal Rynkowy — dashboard finansowy',
+    short_name: 'Terminal',
     description: 'Prywatny dashboard finansowy z portfelem, notowaniami i kalendarzem ekonomicznym.',
     start_url: '/',
     display: 'standalone',

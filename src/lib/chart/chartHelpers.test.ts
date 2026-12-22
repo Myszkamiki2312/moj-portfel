@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { cleanBars, formatChartDate, timeKey, nearestBarTime } from './chartHelpers'
-import type { OHLCBar } from '@/types'
+import { cleanBars, formatChartDate, timeKey, nearestBarTime, withLatestQuote } from './chartHelpers'
+import type { AssetPrice, OHLCBar } from '@/types'
 import type { Time } from 'lightweight-charts'
 
 const bar = (time: string, close: number, overrides: Partial<OHLCBar> = {}): OHLCBar => ({
@@ -142,5 +142,29 @@ describe('nearestBarTime', () => {
   it('returns a bar exactly 2 days away (inclusive boundary)', () => {
     const target = new Date('2026-01-03').getTime() // exactly 2 days from 2026-01-01
     expect(nearestBarTime([bar('2026-01-01', 10)], target)).toBe('2026-01-01')
+  })
+})
+
+describe('withLatestQuote', () => {
+  const bars: OHLCBar[] = [
+    { time: '2026-12-21', open: 90, high: 101, low: 89, close: 100, quality: 'live' },
+    { time: '2026-12-22', open: 100, high: 105, low: 99, close: 104, quality: 'live' },
+  ]
+  const quote: AssetPrice = {
+    symbol: 'BTC', name: 'Bitcoin', type: 'crypto', price: 110, currency: 'USD', change24h: 0,
+    changePercent24h: 0, turnover24h: 0, marketCap: 0, lastUpdated: '', quality: 'delayed',
+  }
+
+  it("moves today's close to the quote and widens its range", () => {
+    expect(withLatestQuote(bars, quote, '2026-12-22')).toEqual([bars[0], { ...bars[1], close: 110, high: 110 }])
+  })
+
+  it('adds a missing day for crypto but never invents a stock session', () => {
+    expect(withLatestQuote(bars, quote, '2026-12-23')[2]).toMatchObject({ time: '2026-12-23', open: 104, close: 110 })
+    expect(withLatestQuote(bars, { ...quote, type: 'stock' }, '2026-12-23')).toBe(bars)
+  })
+
+  it.each([undefined, { ...quote, price: NaN }, { ...quote, quality: 'demo' as const }])('leaves history alone without a usable real quote', bad => {
+    expect(withLatestQuote(bars, bad, '2026-12-22')).toBe(bars)
   })
 })

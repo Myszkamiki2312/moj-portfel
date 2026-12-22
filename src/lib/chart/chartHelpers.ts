@@ -1,5 +1,5 @@
 import type { Time } from 'lightweight-charts'
-import type { OHLCBar } from '@/types'
+import type { AssetPrice, OHLCBar } from '@/types'
 
 export function cleanBars(data: OHLCBar[]): OHLCBar[] {
   if (!data.length) return []
@@ -50,4 +50,31 @@ export function nearestBarTime(bars: OHLCBar[], targetMs: number): string | null
   }
   // Don't attach news to a bar more than 2 days away from its publish date
   return closestDiff <= 2 * 86_400_000 ? closest.time : null
+}
+
+/**
+ * Ends the history at the current quote, so the chart agrees with the price
+ * shown elsewhere even though the two come from different providers.
+ * Demo and real data are never joined.
+ */
+export function withLatestQuote(bars: OHLCBar[], quote: AssetPrice | undefined, today = new Date().toISOString().slice(0, 10)): OHLCBar[] {
+  const last = bars[bars.length - 1]
+  if (!last || !quote || !Number.isFinite(quote.price) || quote.price <= 0) return bars
+  if ((quote.quality === 'demo') !== (last.quality === 'demo')) return bars
+
+  if (last.time >= today) {
+    return [...bars.slice(0, -1), {
+      ...last,
+      close: quote.price,
+      high: Math.max(last.high, quote.price),
+      low: Math.min(last.low, quote.price),
+    }]
+  }
+  // Crypto trades every day. For stocks a missing bar can mean a closed session.
+  if (quote.type !== 'crypto') return bars
+  return [...bars, {
+    time: today, open: last.close, close: quote.price,
+    high: Math.max(last.close, quote.price), low: Math.min(last.close, quote.price),
+    source: quote.source, quality: quote.quality, lastUpdated: quote.lastUpdated,
+  }]
 }

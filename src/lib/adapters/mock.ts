@@ -42,14 +42,14 @@ function generateOHLC(basePrice: number, days: number, seed = 42): OHLCBar[] {
 }
 
 const MOCK_PRICES_BASE = [
-  { symbol: 'BTC',  name: 'Bitcoin',        price: 79300,   change24h: -1420,   changePercent24h: -1.76, volume24h: 32_000_000_000, marketCap: 1_572_000_000_000, type: 'crypto' as const },
-  { symbol: 'ETH',  name: 'Ethereum',       price: 2229,    change24h: -61,     changePercent24h: -2.66, volume24h: 14_000_000_000, marketCap: 269_000_000_000,   type: 'crypto' as const },
-  { symbol: 'SOL',  name: 'Solana',         price: 89.5,    change24h: -2.6,    changePercent24h: -2.82, volume24h: 3_600_000_000,  marketCap: 46_000_000_000,    type: 'crypto' as const },
-  { symbol: 'AAPL', name: 'Apple Inc.',     price: 298.2,   change24h: 2.6,     changePercent24h: 0.88,  volume24h: 48_000_000,     marketCap: 4_500_000_000_000, type: 'stock'  as const },
-  { symbol: 'NVDA', name: 'NVIDIA Corp.',   price: 235.7,   change24h: 3.4,     changePercent24h: 1.46,  volume24h: 280_000_000,    marketCap: 5_740_000_000_000, type: 'stock'  as const },
-  { symbol: 'TSLA', name: 'Tesla Inc.',     price: 443.3,   change24h: -11.2,   changePercent24h: -2.46, volume24h: 110_000_000,    marketCap: 1_424_000_000_000, type: 'stock'  as const },
-  { symbol: 'MSFT', name: 'Microsoft Corp.',price: 409.4,   change24h: 2.9,     changePercent24h: 0.71,  volume24h: 22_000_000,     marketCap: 3_050_000_000_000, type: 'stock'  as const },
-  { symbol: 'XRP',  name: 'XRP',            price: 1.446,   change24h: -0.041,  changePercent24h: -2.76, volume24h: 3_800_000_000,  marketCap: 83_000_000_000,    type: 'crypto' as const },
+  { symbol: 'BTC',  name: 'Bitcoin',        price: 79300,   change24h: -1420,   changePercent24h: -1.76, turnover24h: 32_000_000_000, marketCap: 1_572_000_000_000, type: 'crypto' as const },
+  { symbol: 'ETH',  name: 'Ethereum',       price: 2229,    change24h: -61,     changePercent24h: -2.66, turnover24h: 14_000_000_000, marketCap: 269_000_000_000,   type: 'crypto' as const },
+  { symbol: 'SOL',  name: 'Solana',         price: 89.5,    change24h: -2.6,    changePercent24h: -2.82, turnover24h: 3_600_000_000,  marketCap: 46_000_000_000,    type: 'crypto' as const },
+  { symbol: 'AAPL', name: 'Apple Inc.',     price: 298.2,   change24h: 2.6,     changePercent24h: 0.88,  turnover24h: 14_300_000_000, marketCap: 4_500_000_000_000, type: 'stock'  as const },
+  { symbol: 'NVDA', name: 'NVIDIA Corp.',   price: 235.7,   change24h: 3.4,     changePercent24h: 1.46,  turnover24h: 66_000_000_000, marketCap: 5_740_000_000_000, type: 'stock'  as const },
+  { symbol: 'TSLA', name: 'Tesla Inc.',     price: 443.3,   change24h: -11.2,   changePercent24h: -2.46, turnover24h: 48_800_000_000, marketCap: 1_424_000_000_000, type: 'stock'  as const },
+  { symbol: 'MSFT', name: 'Microsoft Corp.',price: 409.4,   change24h: 2.9,     changePercent24h: 0.71,  turnover24h: 9_000_000_000,  marketCap: 3_050_000_000_000, type: 'stock'  as const },
+  { symbol: 'XRP',  name: 'XRP',            price: 1.446,   change24h: -0.041,  changePercent24h: -2.76, turnover24h: 3_800_000_000,  marketCap: 83_000_000_000,    type: 'crypto' as const },
 ]
 
 export function getMockPrices(): AssetPrice[] {
@@ -151,24 +151,17 @@ export function getMockAISummary(prices: AssetPrice[] = getMockPrices()): Market
     sentiment,
     sentimentScore,
     summary: usable.length
-      ? `To podsumowanie demonstracyjne jest wyliczone z aktualnie dostępnych notowań, a nie wygenerowane przez model AI. Średnia zmiana obserwowanych aktywów wynosi ${averageChange >= 0 ? '+' : ''}${averageChange.toFixed(2)}% w ciągu ostatnich 24 godzin.`
-      : 'Brak aktualnych notowań. Podsumowanie demonstracyjne nie zawiera prognozy rynku.',
+      ? `Podsumowanie wyliczone regułami z dostępnych notowań, bez modelu AI. Średnia dzienna zmiana obserwowanych aktywów wynosi ${averageChange >= 0 ? '+' : ''}${averageChange.toFixed(2)}%.`
+      : 'Brak aktualnych notowań. Podsumowanie nie zawiera prognozy rynku.',
     keyPoints: [
       btc ? `Bitcoin: ${format(btc.price)} USD (${btc.changePercent24h >= 0 ? '+' : ''}${btc.changePercent24h.toFixed(2)}%)` : 'Bitcoin: brak aktualnego notowania',
-      strongest ? `Najsilniejszy ruch: ${strongest.symbol} ${strongest.changePercent24h >= 0 ? '+' : ''}${strongest.changePercent24h.toFixed(2)}%` : 'Brak danych o zmianach',
-      weakest ? `Najsłabszy ruch: ${weakest.symbol} ${weakest.changePercent24h >= 0 ? '+' : ''}${weakest.changePercent24h.toFixed(2)}%` : 'Brak danych o zmianach',
-      'Tryb DEMO nie stanowi analizy ani rekomendacji inwestycyjnej.',
+      strongest ? `Najlepszy wynik: ${strongest.symbol} ${strongest.changePercent24h >= 0 ? '+' : ''}${strongest.changePercent24h.toFixed(2)}%` : 'Brak danych o zmianach',
+      weakest ? `Najgorszy wynik: ${weakest.symbol} ${weakest.changePercent24h >= 0 ? '+' : ''}${weakest.changePercent24h.toFixed(2)}%` : 'Brak danych o zmianach',
+      'Podsumowanie nie stanowi rekomendacji inwestycyjnej.',
     ],
-    sectors: [
-      { name: 'Technologia', performance: 1.2 },
-      { name: 'Krypto', performance: -1.8 },
-      { name: 'Energia', performance: -1.1 },
-      { name: 'Finanse', performance: 0.3 },
-      { name: 'Ochrona zdrowia', performance: 0.5 },
-      { name: 'Przemysł', performance: -0.4 },
-    ],
+    sectors: [],
     timestamp: new Date().toISOString(),
     isDemo: true,
-    source: 'Reguły demo + dostępne notowania',
+    source: 'Reguły + dostępne notowania',
   }
 }

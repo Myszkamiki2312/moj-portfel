@@ -1,11 +1,11 @@
 'use client'
-import { useState, useEffect } from 'react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { PanelGroup, Panel, PanelResizeHandle } from 'react-resizable-panels'
 import { clsx } from 'clsx'
 import StatusBar from '@/components/ui/StatusBar'
 import Ticker from '@/components/ui/Ticker'
-import FunctionBar from '@/components/ui/FunctionBar'
+import FunctionBar, { FN_KEYS } from '@/components/ui/FunctionBar'
 import NewsTickerBar from '@/components/ui/NewsTickerBar'
 import KeyboardShortcuts from '@/components/ui/KeyboardShortcuts'
 import ErrorBoundary from '@/components/ui/ErrorBoundary'
@@ -59,11 +59,22 @@ const PANEL_IDS: Record<string, string> = {
   'Podsumowanie': 'p-ai', 'Rynek Globalny': 'p-rynek',
 }
 
-const P = ({ children, label }: { children: React.ReactNode; label: string }) => (
-  <div id={PANEL_IDS[label] ?? `p-${label}`} className="overflow-hidden bg-[#080808] h-full scroll-mt-14">
-    <ErrorBoundary label={label}>{children}</ErrorBoundary>
-  </div>
-)
+const MaximizedPanel = createContext<string | null>(null)
+
+// A maximized panel covers the panel area in place, so its state and chart survive.
+const P = ({ children, label }: { children: React.ReactNode; label: string }) => {
+  const id = PANEL_IDS[label] ?? `p-${label}`
+  const maximized = useContext(MaximizedPanel) === id
+  return (
+    <div
+      id={id}
+      tabIndex={-1}
+      className={clsx('overflow-hidden bg-[#080808] h-full scroll-mt-14 focus-visible:outline-none', maximized && 'absolute inset-0 z-40')}
+    >
+      <ErrorBoundary label={label}>{children}</ErrorBoundary>
+    </div>
+  )
+}
 
 function useCompactLayout() {
   const [compact, setCompact] = useState(false)
@@ -102,18 +113,18 @@ function CompactDashboard({
           <a
             key={id}
             href={`#${id}`}
-            className="px-2 py-2 text-center text-[10px] font-bold text-[#777] hover:text-[#ffaa00] focus-visible:text-[#ffaa00] border-r border-[#1c1c1c]"
+            className="px-2 py-2 text-center text-[10px] font-bold text-terminal-muted hover:text-[#ffaa00] focus-visible:text-[#ffaa00] border-r border-[#1c1c1c]"
           >
             {label.toUpperCase()}
           </a>
         ))}
       </nav>
-      <div className="flex items-center justify-between gap-2 px-2 py-1 text-[9px] text-[#555] border-b border-[#1c1c1c]">
+      <div className="flex items-center justify-between gap-2 px-2 py-1 text-[9px] text-terminal-dim border-b border-[#1c1c1c]">
         <span>TRYB KOMPAKTOWY · panele przewijają się pionowo</span>
         <button
           type="button"
           onClick={onReadableModeToggle}
-          className="border border-[#333] px-1.5 py-0.5 text-[#777] hover:border-[#ffaa00] hover:text-[#ffaa00]"
+          className="border border-[#333] px-1.5 py-0.5 text-terminal-muted hover:border-[#ffaa00] hover:text-[#ffaa00]"
           aria-pressed={readableMode}
         >
           {readableMode ? 'TEKST A−' : 'TEKST A+'}
@@ -121,7 +132,7 @@ function CompactDashboard({
         <PWAControls compact />
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-2 p-2">
-        <section className="min-h-[440px] md:col-span-2 scroll-mt-14">
+        <section className="h-[440px] md:col-span-2 scroll-mt-14">
           <P label="Wykres"><CandlestickChart /></P>
         </section>
         <section className="min-h-[430px] scroll-mt-14">
@@ -152,11 +163,12 @@ function CompactDashboard({
 
 export default function Home() {
   const [showShortcuts, setShowShortcuts] = useState(false)
-  const [readableMode, setReadableMode] = useState(false)
+  const [readableMode, setReadableMode] = useState(true)
+  const [maximizedPanel, setMaximizedPanel] = useState<string | null>(null)
   const compact = useCompactLayout()
 
   useEffect(() => {
-    const enabled = window.localStorage.getItem('bloomberg-readable-mode') === 'true'
+    const enabled = window.localStorage.getItem('bloomberg-readable-mode') !== 'false'
     setReadableMode(enabled)
     document.documentElement.dataset.density = enabled ? 'comfortable' : 'compact'
   }, [])
@@ -170,28 +182,30 @@ export default function Home() {
     })
   }
 
+  const togglePanel = (panelId: string) => {
+    const panel = document.getElementById(panelId)
+    if (compact) panel?.scrollIntoView({ block: 'start' })
+    else setMaximizedPanel(current => current === panelId ? null : panelId)
+    panel?.focus({ preventScroll: true })
+  }
+
+  const handleKey = (e: KeyboardEvent) => {
+    const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement).tagName)
+    if (e.key === '?' && !typing) setShowShortcuts(shown => !shown)
+    if (e.key === 'Escape') {
+      if (showShortcuts) setShowShortcuts(false)
+      else if (!typing) setMaximizedPanel(null)
+    }
+    const fn = FN_KEYS.find(item => item.key === e.key)
+    if (fn) {
+      e.preventDefault()
+      if (!e.repeat) togglePanel(fn.panelId)
+    }
+  }
+  const latestHandleKey = useRef(handleKey)
+  useEffect(() => { latestHandleKey.current = handleKey })
   useEffect(() => {
-    const FN_MAP: Record<string, string> = {
-      F1: 'p-watchlista', F2: 'p-wykres',    F3: 'p-wiadomosci',
-      F4: 'p-screener',   F5: 'p-alerty',    F6: 'p-kalendarz',
-      F7: 'p-ai',         F8: 'p-rynek',
-    }
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === '?' && !['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement).tagName)) {
-        setShowShortcuts(s => !s)
-      }
-      if (e.key === 'Escape') setShowShortcuts(false)
-      if (FN_MAP[e.key]) {
-        e.preventDefault()
-        const el = document.getElementById(FN_MAP[e.key])
-        if (el) {
-          el.classList.remove('panel-fn-flash')
-          void el.offsetWidth
-          el.classList.add('panel-fn-flash')
-          setTimeout(() => el.classList.remove('panel-fn-flash'), 800)
-        }
-      }
-    }
+    const handler = (e: KeyboardEvent) => latestHandleKey.current(e)
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
   }, [])
@@ -209,16 +223,18 @@ export default function Home() {
         ) : (
         <>
           {/* ── Outer vertical split: main ↕ bottom strip ── */}
-          <PanelGroup direction="vertical" className="flex-1 min-h-0" id="outer-layout">
+          <MaximizedPanel.Provider value={maximizedPanel}>
+          <div className="relative flex-1 min-h-0">
+          <PanelGroup direction="vertical" id="outer-layout">
 
           {/* Main area */}
           <Panel defaultSize={72} minSize={40}>
             <PanelGroup direction="horizontal" className="h-full" id="main-layout">
-              <Panel defaultSize={14} minSize={8} maxSize={30}>
+              <Panel defaultSize={19} minSize={14} maxSize={32}>
                 <P label="Watchlista"><Watchlist /></P>
               </Panel>
               <Handle direction="vertical" />
-              <Panel defaultSize={68} minSize={40}>
+              <Panel defaultSize={62} minSize={36}>
                 <PanelGroup direction="vertical" id="center-layout">
                   <Panel defaultSize={60} minSize={25}>
                     <P label="Wykres"><CandlestickChart /></P>
@@ -238,7 +254,7 @@ export default function Home() {
                 </PanelGroup>
               </Panel>
               <Handle direction="vertical" />
-              <Panel defaultSize={18} minSize={10} maxSize={35}>
+              <Panel defaultSize={19} minSize={12} maxSize={35}>
                 <P label="Wiadomości"><NewsPanel /></P>
               </Panel>
             </PanelGroup>
@@ -264,12 +280,16 @@ export default function Home() {
           </Panel>
 
           </PanelGroup>
+          </div>
+          </MaximizedPanel.Provider>
         </>
         )}
 
         <NewsTickerBar />
         {!compact && (
           <FunctionBar
+            activePanel={maximizedPanel}
+            onPanelToggle={togglePanel}
             onHelpOpen={() => setShowShortcuts(true)}
             readableMode={readableMode}
             onReadableModeToggle={toggleReadableMode}

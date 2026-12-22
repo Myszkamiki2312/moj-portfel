@@ -30,7 +30,7 @@ import { fetchTradingViewPrices } from './tradingview'
 import { getPrices, getOHLC } from './index'
 
 const price = (symbol: string, overrides: Partial<AssetPrice> = {}): AssetPrice => ({
-  symbol, name: symbol, price: 1, change24h: 0, changePercent24h: 0, volume24h: 0,
+  symbol, name: symbol, price: 1, change24h: 0, changePercent24h: 0, turnover24h: 0,
   marketCap: 0, type: 'stock', currency: 'USD', lastUpdated: '', ...overrides,
 })
 

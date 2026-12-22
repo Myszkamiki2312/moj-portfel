@@ -82,7 +82,7 @@ export default function PriceAlerts() {
                 )}
               />
             </div>
-            <div className="text-[10px] text-[#777]">
+            <div className="text-[10px] text-terminal-muted">
               {currency ? `Próg w walucie notowania (${currency})` : 'Próg w walucie notowania. Kod waluty pojawi się po pobraniu kursu.'}
             </div>
             {error && (
@@ -101,7 +101,7 @@ export default function PriceAlerts() {
                       ? d === 'above'
                         ? 'border-[#00ff41] text-[#00ff41]'
                         : 'border-[#ff0040] text-[#ff0040]'
-                      : 'border-[#1c1c1c] text-[#555]'
+                      : 'border-[#1c1c1c] text-terminal-dim'
                   )}
                 >
                   {d === 'above' ? '▲ Powyżej' : '▼ Poniżej'}
@@ -112,7 +112,7 @@ export default function PriceAlerts() {
               <button onClick={handleAdd} className="flex-1 py-0.5 text-[10px] border border-[#00ff41] text-[#00ff41] hover:bg-[#00ff41] hover:text-black transition-colors">
                 Utwórz
               </button>
-              <button onClick={() => { setOpen(false); setError(null) }} className="flex-1 py-0.5 text-[10px] border border-[#1c1c1c] text-[#555] hover:border-[#ff0040] hover:text-[#ff0040] transition-colors">
+              <button onClick={() => { setOpen(false); setError(null) }} className="flex-1 py-0.5 text-[10px] border border-[#1c1c1c] text-terminal-dim hover:border-[#ff0040] hover:text-[#ff0040] transition-colors">
                 Anuluj
               </button>
             </div>
@@ -120,7 +120,7 @@ export default function PriceAlerts() {
         )}
 
         {active.length === 0 && triggered.length === 0 && !open && (
-          <div className="p-3 text-[#555] text-[11px]">Brak alertów. Dodaj pierwszy alert.</div>
+          <div className="p-3 text-terminal-dim text-[11px]">Brak alertów. Dodaj pierwszy alert.</div>
         )}
 
         {active.length > 0 && (
@@ -143,11 +143,11 @@ export default function PriceAlerts() {
 
         {triggered.length > 0 && (
           <div>
-            <div className="px-3 py-1 text-[10px] text-[#555] uppercase tracking-widest border-b border-[#1c1c1c] flex items-center justify-between">
+            <div className="px-3 py-1 text-[10px] text-terminal-dim uppercase tracking-widest border-b border-[#1c1c1c] flex items-center justify-between">
               <span>Wyzwolone</span>
               <button
                 onClick={clearTriggeredAlerts}
-                className="text-[9px] text-[#444] hover:text-[#ff0040] transition-colors"
+                className="text-[9px] text-terminal-dim hover:text-[#ff0040] transition-colors"
               >
                 wyczyść
               </button>
@@ -197,7 +197,7 @@ function AlertRow({
           disabled={!!background}
           title={background ? 'Zatrzymaj alerty w tle lub potwierdź ich stan przed usunięciem.' : 'Usuń alert'}
           aria-label={`Usuń alert ${alert.symbol}`}
-          className="text-[#555] opacity-0 group-hover:opacity-100 hover:text-[#ff0040] transition-opacity text-[10px] disabled:opacity-40"
+          className="text-terminal-dim opacity-0 group-hover:opacity-100 hover:text-[#ff0040] transition-opacity text-[10px] disabled:opacity-40"
         >
           ✕
         </button>

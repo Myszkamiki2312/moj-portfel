@@ -19,7 +19,7 @@ const BADGE_COLORS = {
   amber:  'text-[#ffaa00] border-[#ffaa00]',
   cyan:   'text-[#00cccc] border-[#00cccc]',
   blue:   'text-[#0099ff] border-[#0099ff]',
-  muted:  'text-[#555] border-[#333]',
+  muted:  'text-terminal-dim border-[#333]',
 }
 
 export default function TerminalCard({
@@ -52,7 +52,7 @@ export default function TerminalCard({
           aria-expanded={!minimized}
           disabled={!minimizable}
         >
-          <span className="text-[#333] text-[10px]">▌</span>
+          <span className="text-terminal-dim text-[10px]">▌</span>
           <span className="text-[10px] font-bold tracking-[0.15em] text-[#ffaa00] uppercase truncate">
             {title}
           </span>
@@ -69,7 +69,7 @@ export default function TerminalCard({
             <button
               type="button"
               onClick={() => setMinimized(m => !m)}
-              className="text-[#444] hover:text-[#ffaa00] transition-colors text-[11px] w-5 text-center leading-none ml-1"
+              className="text-terminal-dim hover:text-[#ffaa00] transition-colors text-[11px] w-5 text-center leading-none ml-1"
               title={minimized ? 'Rozwiń' : 'Minimalizuj'}
               aria-label={minimized ? `Rozwiń panel ${title}` : `Minimalizuj panel ${title}`}
             >

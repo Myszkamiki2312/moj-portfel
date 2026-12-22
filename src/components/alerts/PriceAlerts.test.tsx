@@ -12,7 +12,7 @@ import PriceAlerts from './PriceAlerts'
 it('shows the trigger currency and ignores demo quotes while monitoring real prices', async () => {
   const original = useStore.getState()
   const watchlist = [{ symbol: 'BTC', name: 'Bitcoin', type: 'crypto' as const }, { symbol: 'ETH', name: 'Ethereum', type: 'crypto' as const }]
-  const quote = { currency: 'USD', type: 'crypto', change24h: 0, changePercent24h: 0, volume24h: 0, marketCap: 0 }
+  const quote = { currency: 'USD', type: 'crypto', change24h: 0, changePercent24h: 0, turnover24h: 0, marketCap: 0 }
   useStore.setState({ watchlist, selectedSymbol: 'ETH', selectedType: 'crypto', baseCurrency: 'PLN', alerts: [] })
   original.addAlert({ symbol: 'BTC', targetPrice: 75_000, direction: 'above', active: true, currency: 'USD' })
   original.addAlert({ symbol: 'ETH', targetPrice: 1_000, direction: 'above', active: true, currency: 'USD' })
@@ -50,7 +50,7 @@ it('shows partial batches, keeps the full cache intact and triggers alerts only 
   const original = useStore.getState()
   const watchlist = Array.from({ length: 101 }, (_, index) => ({ symbol: `STOCK${index + 1}`, name: `Stock ${index + 1}`, type: 'stock' as const }))
   const key = watchlistPricesKey(watchlist)!
-  const quote = { currency: 'USD', type: 'stock', change24h: 0, changePercent24h: 0, volume24h: 0, marketCap: 0 }
+  const quote = { currency: 'USD', type: 'stock', change24h: 0, changePercent24h: 0, turnover24h: 0, marketCap: 0 }
   const initialTime = '2026-12-04T08:00:00Z'
   let completed = false
   let refreshAfterCache = false

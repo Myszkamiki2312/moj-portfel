@@ -15,12 +15,14 @@ const config: Config = {
           amber: '#ffaa00',
           blue: '#00aaff',
           cyan: '#00ffff',
-          muted: '#666666',
+          // Both pass WCAG AA (4.5:1) on the panel background.
+          dim: '#828282',
+          muted: '#9a9a9a',
           text: '#cccccc',
         },
       },
       fontFamily: {
-        mono: ['JetBrains Mono', 'Fira Code', 'Consolas', 'monospace'],
+        mono: ['var(--font-mono)', 'Fira Code', 'Consolas', 'monospace'],
       },
       animation: {
         blink: 'blink 1s step-end infinite',

@@ -26,7 +26,7 @@ export default function PortfolioDataTools({ currencies }: { currencies: Record<
   const exportJson = () => {
     const backup = createPortfolioBackup(watchlist, alerts, baseCurrency)
     downloadFile(
-      `bloomberg-portfel-${new Date().toISOString().slice(0, 10)}.json`,
+      `portfel-${new Date().toISOString().slice(0, 10)}.json`,
       JSON.stringify(backup, null, 2),
       'application/json;charset=utf-8'
     )
@@ -46,7 +46,7 @@ export default function PortfolioDataTools({ currencies }: { currencies: Record<
     ])
     const csv = [header, ...rows].map(row => row.map(csvCell).join(';')).join('\n')
     downloadFile(
-      `bloomberg-portfel-${new Date().toISOString().slice(0, 10)}.csv`,
+      `portfel-${new Date().toISOString().slice(0, 10)}.csv`,
       `\uFEFF${csv}`,
       'text/csv;charset=utf-8'
     )
@@ -68,14 +68,14 @@ export default function PortfolioDataTools({ currencies }: { currencies: Record<
 
   return (
     <div className="border-t border-[#1c1c1c] px-2 py-1 bg-[#050505] flex flex-wrap items-center gap-1 text-[9px]">
-      <span className="text-[#444] mr-auto">DANE PORTFELA</span>
-      <button onClick={exportJson} className="border border-[#333] px-1.5 py-0.5 text-[#777] hover:text-[#ffaa00] hover:border-[#ffaa00]">
+      <span className="text-terminal-dim mr-auto">DANE PORTFELA</span>
+      <button onClick={exportJson} className="border border-[#333] px-1.5 py-0.5 text-terminal-muted hover:text-[#ffaa00] hover:border-[#ffaa00]">
         JSON ↓
       </button>
-      <button onClick={exportCsv} className="border border-[#333] px-1.5 py-0.5 text-[#777] hover:text-[#ffaa00] hover:border-[#ffaa00]">
+      <button onClick={exportCsv} className="border border-[#333] px-1.5 py-0.5 text-terminal-muted hover:text-[#ffaa00] hover:border-[#ffaa00]">
         CSV ↓
       </button>
-      <button onClick={() => inputRef.current?.click()} className="border border-[#333] px-1.5 py-0.5 text-[#777] hover:text-[#00ff41] hover:border-[#00ff41]">
+      <button onClick={() => inputRef.current?.click()} className="border border-[#333] px-1.5 py-0.5 text-terminal-muted hover:text-[#00ff41] hover:border-[#00ff41]">
         JSON ↑
       </button>
       <CloudSync />

@@ -33,18 +33,18 @@ export default function AIMarketSummary() {
       className="h-full"
     >
       {isLoading ? (
-        <div className="p-3 flex items-center gap-2 text-[11px] text-[#555]">
+        <div className="p-3 flex items-center gap-2 text-[11px] text-terminal-dim">
           <span className="blink text-[#00ff41]">█</span>
           Analizuję dane rynkowe...
         </div>
       ) : error && !data ? (
         <div className="p-3 flex flex-col gap-1 text-[11px]">
           <span className="text-[#ff0040]">⚠ Błąd ładowania podsumowania rynku</span>
-          <span className="text-[#444] text-[10px]">{error.message ?? 'Sprawdź klucze API (GROQ_API_KEY, ANTHROPIC_API_KEY, OPENAI_API_KEY)'}</span>
+          <span className="text-terminal-dim text-[10px]">{error.message ?? 'Sprawdź klucze API (GROQ_API_KEY, ANTHROPIC_API_KEY, OPENAI_API_KEY)'}</span>
         </div>
       ) : data ? (
         <div className="flex flex-col gap-0 overflow-auto">
-          <div className="px-3 py-1 border-b border-[#1c1c1c] text-[9px] text-[#555] flex items-center justify-between gap-2">
+          <div className="px-3 py-1 border-b border-[#1c1c1c] text-[9px] text-terminal-dim flex items-center justify-between gap-2">
             <span className={data.isDemo ? 'text-[#ffaa00]' : 'text-[#00cccc]'}>
               {data.isDemo ? 'Podsumowanie regułowe — bez modelu AI' : 'Analiza uziemiona w snapshotcie notowań'}
             </span>
@@ -55,7 +55,7 @@ export default function AIMarketSummary() {
           <div className="px-3 py-2 border-b border-[#1c1c1c]">
             <div className="flex items-center justify-between mb-1.5">
               <span className={clsx('text-sm font-bold', cfg.color)}>{cfg.label}</span>
-              <span className="text-[#555] text-[10px]">Indeks sentymentu: {data.sentimentScore}/100</span>
+              <span className="text-terminal-dim text-[10px]">Indeks sentymentu: {data.sentimentScore}/100</span>
             </div>
             <div className="h-1.5 bg-[#111] rounded-full overflow-hidden">
               <div
@@ -81,9 +81,9 @@ export default function AIMarketSummary() {
             </ul>
           </div>
 
-          {data.sectors && (
+          {data.sectors?.length > 0 && (
             <div className="px-3 py-2">
-              <div className="text-[10px] text-[#ffaa00] uppercase tracking-widest mb-1.5">Sektory</div>
+              <div className="text-[10px] text-[#ffaa00] uppercase tracking-widest mb-1.5">Sektory · zmiana dzienna</div>
               <div className="flex flex-col gap-1">
                 {data.sectors.map(sector => {
                   const perf = Number(sector.performance) || 0
@@ -91,7 +91,7 @@ export default function AIMarketSummary() {
                   const pct = Math.min(Math.abs(perf) * (50 / 3), 50)
                   const pos = perf >= 0
                   return (
-                  <div key={sector.name} className="flex items-center gap-2">
+                  <div key={sector.name} className="flex items-center gap-2" title={sector.basis}>
                     <span className="text-[10px] text-[#c8c8c8] w-24 shrink-0 truncate">{sector.name}</span>
                     <div className="flex-1 h-2 bg-[#111] relative overflow-hidden">
                       {/* center divider */}
@@ -115,13 +115,13 @@ export default function AIMarketSummary() {
             </div>
           )}
           {data.source && (
-            <div className="px-3 py-1 border-t border-[#1c1c1c] text-[9px] text-[#444]">
+            <div className="px-3 py-1 border-t border-[#1c1c1c] text-[9px] text-terminal-dim">
               Źródło: {data.source}
             </div>
           )}
         </div>
       ) : (
-        <div className="p-3 text-[#555] text-xs">Nie udało się załadować podsumowania.</div>
+        <div className="p-3 text-terminal-dim text-xs">Nie udało się załadować podsumowania.</div>
       )}
     </TerminalCard>
   )

@@ -224,7 +224,7 @@ export async function fetchTradingViewPrices(
       price: quote.price,
       change24h: absoluteChange(quote.price, quote.changePercent),
       changePercent24h: quote.changePercent,
-      volume24h: quote.volume,
+      turnover24h: quote.volume * quote.price,
       marketCap: quote.marketCap,
       type: item.type,
       currency: normalizedCurrency(quote.currency),

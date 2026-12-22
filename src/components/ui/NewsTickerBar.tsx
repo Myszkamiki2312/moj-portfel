@@ -18,14 +18,15 @@ export default function NewsTickerBar() {
     return (
       <div className="bg-[#050505] border-t border-[#1c1c1c] shrink-0 flex items-center text-[10px]" style={{ height: 22 }}>
         <span className="text-[9px] font-bold text-[#ffaa00] px-2 tracking-widest">NEWS</span>
-        <span className={error ? 'text-[#ff0040]' : 'text-[#444]'}>
+        <span className={error ? 'text-[#ff0040]' : 'text-terminal-dim'}>
           {error ? 'Wiadomości chwilowo niedostępne' : 'Pobieranie aktualnych wiadomości…'}
         </span>
       </div>
     )
   }
 
-  const doubled = [...news, ...news]
+  const headlines = news.slice(0, 24)
+  const doubled = [...headlines, ...headlines]
 
   return (
     <div
@@ -47,12 +48,12 @@ export default function NewsTickerBar() {
                 href={item.url !== '#' ? item.url : undefined}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-[10px] text-[#777] px-4 hover:text-[#ffaa00] transition-colors cursor-pointer whitespace-nowrap"
+                className="text-[10px] text-terminal-muted px-4 hover:text-[#ffaa00] transition-colors cursor-pointer whitespace-nowrap"
                 style={{ textDecoration: 'none' }}
               >
                 {item.title}
               </a>
-              <span className="text-[#222] shrink-0">◆</span>
+              <span className="text-terminal-dim shrink-0">◆</span>
             </span>
           ))}
         </div>

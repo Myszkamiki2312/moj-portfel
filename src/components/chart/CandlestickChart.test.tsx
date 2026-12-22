@@ -8,7 +8,8 @@ import CandlestickChart from './CandlestickChart'
 const { areaData, volumeData } = vi.hoisted(() => ({ areaData: vi.fn(), volumeData: vi.fn() }))
 
 vi.mock('@/lib/store/useStore', () => ({
-  useStore: () => ({ selectedSymbol: 'BTC', selectedType: 'crypto', watchlist: [] }),
+  useStore: (select = (state: unknown) => state) =>
+    select({ selectedSymbol: 'BTC', selectedType: 'crypto', watchlist: [], baseCurrency: 'PLN' }),
 }))
 
 vi.mock('lightweight-charts', () => ({
@@ -84,5 +85,24 @@ describe('CandlestickChart', () => {
     await renderChart([candle, zero])
 
     expect(volumeData).toHaveBeenLastCalledWith([expect.objectContaining({ time: zero.time, value: 0 })])
+  })
+
+  it('ends at the shared quote and names its currency', async () => {
+    const today = new Date().toISOString().slice(0, 10)
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => Response.json(
+      url.startsWith('/api/chart') ? [{ ...candle, source: 'CoinGecko' }, { ...candle, time: today, source: 'CoinGecko' }]
+        : url.startsWith('/api/prices') ? [{ symbol: 'BTC', type: 'crypto', price: 115, currency: 'USD', quality: 'delayed', source: 'TradingView Scanner — test', lastUpdated: new Date().toISOString() }]
+          : url === '/api/indices' ? [{ symbol: 'USDPLN', name: 'USD/PLN', value: 4, change: 0, pct: 0, quality: 'delayed' }]
+            : []
+    )))
+    await act(async () => {
+      root.render(<SWRConfig value={{ provider: () => new Map() }}><CandlestickChart /></SWRConfig>)
+    })
+
+    await vi.waitFor(() => expect(areaData).toHaveBeenLastCalledWith([{ time: candle.time, value: 110 }, { time: today, value: 115 }]))
+    expect(container.textContent).toContain('115,00USD')
+    expect(container.textContent).toContain('≈ 460,00 PLN')
+    expect(container.textContent).toContain('OPÓŹN.')
+    expect(container.textContent).toContain('CoinGecko + TradingView Scanner')
   })
 })

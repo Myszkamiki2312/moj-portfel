@@ -87,7 +87,7 @@ self.addEventListener('push', event => {
     const title = typeof payload?.title === 'string' ? payload.title.trim().slice(0, 120) : ''
     const body = typeof payload?.body === 'string' ? payload.body.trim().slice(0, 500) : ''
     const tag = typeof payload?.tag === 'string' ? payload.tag.trim().slice(0, 128) : ''
-    await self.registration.showNotification(title || 'Bloomberg Dashboard', {
+    await self.registration.showNotification(title || 'Terminal Rynkowy', {
       body: body || 'Otwórz dashboard, aby sprawdzić alerty cenowe.',
       icon: '/icon-192.png',
       ...(tag ? { tag } : {}),

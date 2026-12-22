@@ -148,21 +148,21 @@ describe('getMockAISummary', () => {
 
   it('is bullish when average 24h change is clearly positive', () => {
     const result = getMockAISummary([
-      { symbol: 'A', name: 'A', price: 10, change24h: 1, changePercent24h: 5, volume24h: 1, marketCap: 1, type: 'stock', currency: 'USD', lastUpdated: '' },
+      { symbol: 'A', name: 'A', price: 10, change24h: 1, changePercent24h: 5, turnover24h: 1, marketCap: 1, type: 'stock', currency: 'USD', lastUpdated: '' },
     ])
     expect(result.sentiment).toBe('bullish')
   })
 
   it('is bearish when average 24h change is clearly negative', () => {
     const result = getMockAISummary([
-      { symbol: 'A', name: 'A', price: 10, change24h: -1, changePercent24h: -5, volume24h: 1, marketCap: 1, type: 'stock', currency: 'USD', lastUpdated: '' },
+      { symbol: 'A', name: 'A', price: 10, change24h: -1, changePercent24h: -5, turnover24h: 1, marketCap: 1, type: 'stock', currency: 'USD', lastUpdated: '' },
     ])
     expect(result.sentiment).toBe('bearish')
   })
 
   it('ignores non-positive/non-finite prices when computing the summary', () => {
     const result = getMockAISummary([
-      { symbol: 'BAD', name: 'Bad', price: 0, change24h: 0, changePercent24h: 999, volume24h: 1, marketCap: 1, type: 'stock', currency: 'USD', lastUpdated: '' },
+      { symbol: 'BAD', name: 'Bad', price: 0, change24h: 0, changePercent24h: 999, turnover24h: 1, marketCap: 1, type: 'stock', currency: 'USD', lastUpdated: '' },
     ])
     // The one usable-price filter should exclude the zero-price entry entirely
     expect(result.summary).toContain('Brak aktualnych notowań')
@@ -171,7 +171,7 @@ describe('getMockAISummary', () => {
   it('keeps sentimentScore within the 0-100 range even for extreme input', () => {
     const extreme = Array.from({ length: 5 }, (_, i) => ({
       symbol: `S${i}`, name: `S${i}`, price: 10, change24h: 100, changePercent24h: 500,
-      volume24h: 1, marketCap: 1, type: 'stock' as const, currency: 'USD', lastUpdated: '',
+      turnover24h: 1, marketCap: 1, type: 'stock' as const, currency: 'USD', lastUpdated: '',
     }))
     const result = getMockAISummary(extreme)
     expect(result.sentimentScore).toBeGreaterThanOrEqual(0)

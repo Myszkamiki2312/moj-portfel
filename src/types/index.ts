@@ -4,7 +4,8 @@ export interface AssetPrice {
   price: number
   change24h: number
   changePercent24h: number
-  volume24h: number
+  /** Traded value in `currency` -- never shares or coins, so assets stay comparable. */
+  turnover24h: number
   marketCap: number
   type: 'stock' | 'crypto'
   currency: string
@@ -54,7 +55,9 @@ export interface ScreenerItem {
   name: string
   price: number
   change: number
-  volume: number
+  currency: string
+  /** Traded value in `currency`. */
+  turnover: number
   rsi: number
   trend: 'bullish' | 'bearish' | 'neutral'
   volatility: number
@@ -84,7 +87,7 @@ export interface MarketSummary {
   sentimentScore: number
   summary: string
   keyPoints: string[]
-  sectors: { name: string; performance: number }[]
+  sectors: { name: string; performance: number; basis?: string }[]
   timestamp: string
   isDemo: boolean
   source?: string

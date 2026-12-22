@@ -42,7 +42,7 @@ function run(secret = cronSecret) {
 function price(symbol: string, patch: Partial<AssetPrice> = {}): AssetPrice {
   return {
     symbol, type: 'stock', name: symbol, currency: 'USD', price: 105, change24h: 0, changePercent24h: 0,
-    marketCap: 0, volume24h: 0, lastUpdated: now.toISOString(), quality: 'delayed', ...patch,
+    marketCap: 0, turnover24h: 0, lastUpdated: now.toISOString(), quality: 'delayed', ...patch,
   }
 }
 

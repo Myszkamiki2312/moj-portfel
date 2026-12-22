@@ -23,7 +23,7 @@ describe('fetchTradingViewPrices', () => {
     )
     const result = await fetchTradingViewPrices([{ symbol: 'AAAA1', type: 'stock' }])
     expect(result).toHaveLength(1)
-    expect(result[0]).toMatchObject({ symbol: 'AAAA1', name: 'Apple Test', price: 150, changePercent24h: 2.5, currency: 'USD' })
+    expect(result[0]).toMatchObject({ symbol: 'AAAA1', name: 'Apple Test', price: 150, changePercent24h: 2.5, turnover24h: 75_000, currency: 'USD' })
   })
 
   it('resolves a dotted exchange-suffixed symbol using the mapped exchange', async () => {

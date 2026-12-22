@@ -139,7 +139,10 @@ export default function Watchlist() {
     ? pricesLoading && !pricesError ? 'ŁADOWANIE' : 'BRAK CEN'
     : hasDemoPrices ? 'CZĘŚĆ DEMO' : hasDelayedPrices ? 'OPÓŹN.' : 'LIVE'
   const qualityColor = prices.length === 0 ? pricesError ? 'red' : 'muted' : hasDemoPrices || hasDelayedPrices ? 'amber' : 'green'
-  const maxVol = Math.max(...prices.map(p => isFinite(p.volume24h) ? p.volume24h : 0), 1)
+  // Rows quote in different currencies; compare turnover in the base one.
+  const turnoverInBase = (quote: AssetPrice) =>
+    isQuoteCurrency(quote.currency) ? convertMoney(quote.turnover24h, quote.currency, baseCurrency, fxRates) : null
+  const maxTurnover = Math.max(...prices.map(quote => turnoverInBase(quote) ?? 0), 1)
 
   // Portfolio totals — wait for all position prices before computing P&L
   // (avoids showing large fake loss while prices are still loading)
@@ -163,27 +166,6 @@ export default function Watchlist() {
       badge={qualityBadge}
       badgeColor={qualityColor}
       className="h-full"
-      action={(
-        <div className="flex items-center gap-0.5" aria-label="Waluta portfela">
-          {PORTFOLIO_CURRENCIES.map(currency => (
-            <button
-              key={currency}
-              type="button"
-              onClick={() => setBaseCurrency(currency)}
-              className={clsx(
-                'px-1 py-px text-[8px] border transition-colors',
-                currency === baseCurrency
-                  ? 'border-[#00cccc] text-[#00cccc]'
-                  : 'border-[#222] text-[#444] hover:text-[#888]'
-              )}
-              aria-pressed={currency === baseCurrency}
-              title={`Przelicz portfel na ${currency}`}
-            >
-              {currency}
-            </button>
-          ))}
-        </div>
-      )}
     >
       {pricesWarning && (
         <div role="status" className={clsx('px-2 py-1 text-[9px]', prices.length ? 'text-[#ffaa00]' : 'text-[#ff0040]')}>
@@ -193,10 +175,28 @@ export default function Watchlist() {
       {(pricesLoading && !pricesError && prices.length === 0) ? <SkeletonBlock rows={8} cols={3} /> : (
       <>
       {/* Column headers */}
-      <div className="grid border-b border-[#1c1c1c] px-2 py-1 text-[9px] text-[#444] uppercase tracking-widest bg-[#050505]"
-           style={{ gridTemplateColumns: '1fr 80px 52px' }}>
+      <div className="grid border-b border-[#1c1c1c] px-2 py-1 text-[9px] text-terminal-dim uppercase tracking-widest bg-[#050505]"
+           style={{ gridTemplateColumns: 'minmax(0,1fr) 96px 58px' }}>
         <span>Symbol</span>
-        <span className="text-right">Cena</span>
+        <div className="flex items-center justify-end gap-0.5" role="group" aria-label="Waluta portfela">
+          {PORTFOLIO_CURRENCIES.map(currency => (
+            <button
+              key={currency}
+              type="button"
+              onClick={() => setBaseCurrency(currency)}
+              className={clsx(
+                'px-1 py-px text-[8px] border transition-colors',
+                currency === baseCurrency
+                  ? 'border-[#00cccc] text-[#00cccc]'
+                  : 'border-[#222] text-terminal-dim hover:text-terminal-text'
+              )}
+              aria-pressed={currency === baseCurrency}
+              title={`Przelicz portfel na ${currency}`}
+            >
+              {currency}
+            </button>
+          ))}
+        </div>
         <span className="text-right">24h%</span>
       </div>
 
@@ -205,7 +205,8 @@ export default function Watchlist() {
           const p = priceMap[entry.symbol]
           const isSelected = selectedSymbol === entry.symbol
           const flash = flashMap[entry.symbol]
-          const volPct = p ? (p.volume24h / maxVol) * 100 : 0
+          const turnover = p ? turnoverInBase(p) : null
+          const turnoverPct = ((turnover ?? 0) / maxTurnover) * 100
           const hasPos = hasPosition(entry)
           const position = hasPos ? calculatePosition(entry, p, baseCurrency, fxRates) : null
 
@@ -228,24 +229,23 @@ export default function Watchlist() {
                 className={clsx(
                   'grid px-2 py-1 cursor-pointer border-b border-[#111] text-[11px] transition-colors group relative',
                   flash === 'up' ? 'flash-up' : flash === 'down' ? 'flash-down' : '',
-                  isSelected ? 'bg-[#0d1a0d]' : 'hover:bg-[#0f0f0f]',
+                  isSelected ? 'bg-[#0d1a0d] shadow-[inset_2px_0_0_#00ff41]' : 'hover:bg-[#0f0f0f]',
                 )}
-                style={{ gridTemplateColumns: '1fr 80px 52px' }}
+                style={{ gridTemplateColumns: 'minmax(0,1fr) 96px 58px' }}
               >
                 {/* Symbol + type badge */}
                 <div className="flex items-center gap-1.5 min-w-0">
-                  {isSelected && <span className="text-[#00ff41] text-[10px] shrink-0">▶</span>}
                   <span className={clsx(
                     'text-[8px] font-bold border px-0.5 shrink-0',
-                    entry.type === 'crypto' ? 'text-[#00aaaa] border-[#005555]' : 'text-[#0077cc] border-[#003366]'
+                    entry.type === 'crypto' ? 'text-[#00aaaa] border-[#005555]' : 'text-[#0099ff] border-[#003366]'
                   )}>
                     {entry.type === 'crypto' ? 'C' : 'S'}
                   </span>
                   <div className="min-w-0">
                     <div className="font-bold text-[#ffaa00] truncate">{entry.symbol}</div>
-                    <div className="text-[9px] text-[#444] truncate">
-                      {p?.name && p.name !== entry.symbol ? p.name : entry.name}
-                      {displayCurrency ? ` · ${displayCurrency}` : ''}
+                    <div className="text-[9px] text-terminal-dim truncate">
+                      {entry.name !== entry.symbol ? entry.name : p?.name.split(' / ')[0] ?? entry.name}
+                      {displayCurrency && displayCurrency !== baseCurrency ? ` · ${displayCurrency}` : ''}
                     </div>
                   </div>
                 </div>
@@ -260,7 +260,7 @@ export default function Watchlist() {
                       {position.pnl >= 0 ? '+' : ''}{formatCurrency(position.pnl, baseCurrency)}
                     </div>
                   ) : p ? (
-                    <div className="text-[9px] text-[#444] num">{formatVolume(p.volume24h)}</div>
+                    <div className="text-[9px] text-terminal-dim num" title={`Obrót${turnover == null ? ` (${p.currency})` : ` (${baseCurrency})`}`}>{formatVolume(turnover ?? p.turnover24h)}</div>
                   ) : null}
                 </div>
 
@@ -271,7 +271,7 @@ export default function Watchlist() {
                       {position.pnlPct >= 0 ? '+' : ''}{position.pnlPct.toFixed(1)}%
                     </span>
                   ) : hasPos ? (
-                    <span className="text-[#555]" title="Brak pełnej wyceny pozycji">—</span>
+                    <span className="text-terminal-dim" title="Brak pełnej wyceny pozycji">—</span>
                   ) : (
                     <span className={clsx('num font-bold', p && p.changePercent24h >= 0 ? 'text-[#00ff41]' : 'text-[#ff0040]')}>
                       {p ? `${p.changePercent24h >= 0 ? '+' : ''}${p.changePercent24h.toFixed(2)}%` : '—'}
@@ -282,7 +282,7 @@ export default function Watchlist() {
                       onClick={e => { e.stopPropagation(); setEditingSymbol(s => s === entry.symbol ? null : entry.symbol) }}
                       title="Ustaw pozycję"
                       aria-label={`Ustaw pozycję ${entry.symbol}`}
-                      className="text-[10px] text-[#555] hover:text-[#ffaa00] transition-colors leading-none px-0.5"
+                      className="text-[10px] text-terminal-dim hover:text-[#ffaa00] transition-colors leading-none px-0.5"
                     >
                       ✎
                     </button>
@@ -290,7 +290,7 @@ export default function Watchlist() {
                       onClick={e => { e.stopPropagation(); removeFromWatchlist(entry.symbol) }}
                       title={`Usuń ${entry.symbol}`}
                       aria-label={`Usuń ${entry.symbol}`}
-                      className="text-[10px] text-[#333] hover:text-[#ff0040] transition-colors leading-none px-0.5"
+                      className="text-[10px] text-terminal-dim hover:text-[#ff0040] transition-colors leading-none px-0.5"
                     >
                       ✕
                     </button>
@@ -303,7 +303,7 @@ export default function Watchlist() {
                 <div className="bar-track mx-2 mb-px">
                   <div
                     className={p.changePercent24h >= 0 ? 'bar-fill-pos' : 'bar-fill-neg'}
-                    style={{ width: `${volPct}%` }}
+                    style={{ width: `${turnoverPct}%` }}
                   />
                 </div>
               )}
@@ -329,11 +329,11 @@ export default function Watchlist() {
       {hasPortfolio && totalCost > 0 && portfolioPricesLoaded && (
         <div className="border-t border-[#1c1c1c] px-2 py-2 bg-[#050505] mt-auto">
           <div className="flex items-center justify-between text-[10px] mb-1">
-            <span className="text-[#555] uppercase tracking-widest text-[9px]">Portfel</span>
+            <span className="text-terminal-dim uppercase tracking-widest text-[9px]">Portfel</span>
             <span className="num text-[#c8c8c8] font-bold">{formatCurrency(totalValue, baseCurrency)}</span>
           </div>
           <div className="flex items-center justify-between text-[10px]">
-            <span className="text-[#555]">Koszt: <span className="text-[#666] num">{formatCurrency(totalCost, baseCurrency)}</span></span>
+            <span className="text-terminal-dim">Koszt: <span className="text-terminal-muted num">{formatCurrency(totalCost, baseCurrency)}</span></span>
             <span className={clsx('num font-bold', totalPnl >= 0 ? 'text-[#00ff41]' : 'text-[#ff0040]')}>
               {totalPnl >= 0 ? '+' : ''}{formatCurrency(totalPnl, baseCurrency)} ({totalPnlPct >= 0 ? '+' : ''}{totalPnlPct.toFixed(2)}%)
             </span>
@@ -345,7 +345,7 @@ export default function Watchlist() {
           )}
           {fxIndices.length > 0 && (
             <div
-              className="text-[8px] mt-1 num text-[#444]"
+              className="text-[8px] mt-1 num text-terminal-dim"
               title={fxDetails}
             >
               FX: {fxRates.USD ? `USD/PLN ${fxRates.USD.toFixed(4)}` : 'USD/PLN —'}
@@ -437,7 +437,7 @@ function PositionEditor({
       </div>
       <div className="flex gap-1.5">
         <div className="flex-1">
-          <div className="text-[9px] text-[#555] mb-0.5">Ilość</div>
+          <div className="text-[9px] text-terminal-dim mb-0.5">Ilość</div>
           <input
             value={qty}
             onChange={e => { setQty(e.target.value); setError(null) }}
@@ -452,7 +452,7 @@ function PositionEditor({
           />
         </div>
         <div className="flex-1">
-          <div className="text-[9px] text-[#555] mb-0.5">Śr. cena{quoteCurrency ? ` (${quoteCurrency})` : ''}</div>
+          <div className="text-[9px] text-terminal-dim mb-0.5">Śr. cena{quoteCurrency ? ` (${quoteCurrency})` : ''}</div>
           <input
             value={avg}
             onChange={e => { setAvg(e.target.value); setError(null) }}
@@ -468,7 +468,7 @@ function PositionEditor({
       </div>
       {quoteCurrency !== 'PLN' && (
         <div>
-          <div className="text-[9px] text-[#555] mb-0.5">
+          <div className="text-[9px] text-terminal-dim mb-0.5">
             {quoteCurrency ? `Kurs ${quoteCurrency}/PLN przy zakupie` : 'Kurs waluty notowania do PLN przy zakupie'}
           </div>
           <input
@@ -482,7 +482,7 @@ function PositionEditor({
             placeholder="0"
             className="w-full bg-black border border-[#2a2a2a] focus:border-[#00cccc] px-1.5 py-0.5 text-[10px] text-[#c8c8c8] outline-none"
           />
-          <div className="text-[8px] text-[#444] mt-0.5">
+          <div className="text-[8px] text-terminal-dim mt-0.5">
             Bieżący: {currentFxToPln?.toFixed(quoteCurrency === 'GBX' ? 6 : 4) ?? '—'} PLN
             {quoteCurrency === 'GBX' ? ' za 1 pens' : ''}
           </div>
@@ -493,7 +493,7 @@ function PositionEditor({
       )}
       {error && <div role="alert" className="text-[9px] text-[#ffaa00]">{error}</div>}
       {preview && (
-        <div className="text-[9px] text-[#555]">
+        <div className="text-[9px] text-terminal-dim">
           Wartość:{' '}
           <span className="text-[#c8c8c8] num">{formatCurrency(preview.value, baseCurrency)}</span>
           {' · '}
@@ -510,10 +510,10 @@ function PositionEditor({
         <button onClick={handleSave} className="flex-1 py-0.5 text-[10px] border border-[#ffaa00] text-[#ffaa00] hover:bg-[#ffaa00] hover:text-black transition-colors">
           ZAPISZ
         </button>
-        <button onClick={handleClear} className="py-0.5 px-2 text-[10px] border border-[#333] text-[#555] hover:border-[#ff0040] hover:text-[#ff0040] transition-colors">
+        <button onClick={handleClear} className="py-0.5 px-2 text-[10px] border border-[#333] text-terminal-dim hover:border-[#ff0040] hover:text-[#ff0040] transition-colors">
           WYCZYŚĆ
         </button>
-        <button onClick={onClose} className="py-0.5 px-2 text-[10px] border border-[#222] text-[#444] hover:border-[#555] transition-colors">
+        <button onClick={onClose} className="py-0.5 px-2 text-[10px] border border-[#222] text-terminal-dim hover:border-[#555] transition-colors">
           ✕
         </button>
       </div>
@@ -545,7 +545,7 @@ function AddSymbol() {
   if (!open) return (
     <button
       onClick={() => setOpen(true)}
-      className="mx-2 my-1.5 border border-dashed border-[#222] text-[#444] text-[10px] py-1 hover:border-[#00ff41] hover:text-[#00ff41] transition-colors tracking-wider"
+      className="mx-2 my-1.5 border border-dashed border-[#222] text-terminal-dim text-[10px] py-1 hover:border-[#00ff41] hover:text-[#00ff41] transition-colors tracking-wider"
     >
       + DODAJ SYMBOL
     </button>
@@ -574,8 +574,8 @@ function AddSymbol() {
           <button key={t} onClick={() => setType(t)}
             className={clsx('flex-1 py-0.5 text-[10px] border transition-colors',
               type === t
-                ? t === 'stock' ? 'border-[#0077cc] text-[#0077cc]' : 'border-[#00aaaa] text-[#00aaaa]'
-                : 'border-[#222] text-[#444]'
+                ? t === 'stock' ? 'border-[#0077cc] text-[#0099ff]' : 'border-[#00aaaa] text-[#00aaaa]'
+                : 'border-[#222] text-terminal-dim'
             )}>
             {t === 'stock' ? 'AKCJA' : 'KRYPTO'}
           </button>
@@ -583,7 +583,7 @@ function AddSymbol() {
       </div>
       <div className="flex gap-1">
         <button onClick={handleAdd} className="flex-1 py-0.5 text-[10px] border border-[#00ff41] text-[#00ff41] hover:bg-[#00ff41] hover:text-black transition-colors">DODAJ</button>
-        <button onClick={() => { setOpen(false); setError(null) }} className="flex-1 py-0.5 text-[10px] border border-[#222] text-[#444] hover:border-[#ff0040] hover:text-[#ff0040] transition-colors">ANULUJ</button>
+        <button onClick={() => { setOpen(false); setError(null) }} className="flex-1 py-0.5 text-[10px] border border-[#222] text-terminal-dim hover:border-[#ff0040] hover:text-[#ff0040] transition-colors">ANULUJ</button>
       </div>
     </div>
   )

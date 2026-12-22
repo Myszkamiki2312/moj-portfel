@@ -35,13 +35,13 @@ export default class ErrorBoundary extends Component<Props, State> {
           BŁĄD PANELU{this.props.label ? `: ${this.props.label.toUpperCase()}` : ''}
         </span>
         {this.state.message && (
-          <span className="text-[#555] text-[9px] text-center max-w-[200px] break-words font-mono">
+          <span className="text-terminal-dim text-[9px] text-center max-w-[200px] break-words font-mono">
             {this.state.message}
           </span>
         )}
         <button
           onClick={() => this.setState({ hasError: false, message: '' })}
-          className="mt-1 border border-[#333] text-[#666] px-3 py-0.5 text-[10px] hover:border-[#ff0040] hover:text-[#ff0040] transition-colors"
+          className="mt-1 border border-[#333] text-terminal-muted px-3 py-0.5 text-[10px] hover:border-[#ff0040] hover:text-[#ff0040] transition-colors"
         >
           ↺ Odśwież panel
         </button>

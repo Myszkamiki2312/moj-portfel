@@ -3,10 +3,13 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import useSWR from 'swr'
 import type { IChartApi, ISeriesApi } from 'lightweight-charts'
 import { useStore } from '@/lib/store/useStore'
-import type { NewsItem, OHLCBar } from '@/types'
+import { useWatchlistQuotes } from '@/lib/hooks/useWatchlistQuotes'
+import type { AssetPrice, MarketIndex, NewsItem, OHLCBar } from '@/types'
 import TerminalCard from '@/components/ui/TerminalCard'
 import { formatPrice } from '@/lib/utils/formatters'
-import { cleanBars, formatChartDate, timeKey, nearestBarTime } from '@/lib/chart/chartHelpers'
+import { cleanBars, formatChartDate, timeKey, nearestBarTime, withLatestQuote } from '@/lib/chart/chartHelpers'
+import { buildFxRates, convertMoney, isQuoteCurrency } from '@/lib/utils/currency'
+import { newsMatchesAsset } from '@/lib/utils/newsMatch'
 import { clsx } from 'clsx'
 
 const fetcher = async (url: string) => {
@@ -36,7 +39,7 @@ function volumePoints(bars: OHLCBar[]) {
 }
 
 export default function CandlestickChart() {
-  const { selectedSymbol, selectedType, watchlist } = useStore()
+  const { selectedSymbol, selectedType, watchlist, baseCurrency } = useStore()
   const [days, setDays] = useState(7)
   const chartRef = useRef<HTMLDivElement>(null)
   const chartInstance = useRef<IChartApi | null>(null)
@@ -55,14 +58,23 @@ export default function CandlestickChart() {
   // Same key NewsPanel uses -- SWR dedupes this into one shared request/cache.
   const { data: news = [] } = useSWR<NewsItem[]>('/api/news', fetcher, { revalidateOnFocus: false })
 
-  // Heuristic: general market RSS headlines say "Apple", not "AAPL" or "Apple
-  // Inc." -- match on the first word of the watchlist entry's display name.
-  const newsMatchTerm = useMemo(() => {
-    const entry = watchlist.find(w => w.symbol === selectedSymbol)
-    return (entry?.name.split(' ')[0] ?? selectedSymbol).toLowerCase()
-  }, [watchlist, selectedSymbol])
+  const newsAsset = useMemo(
+    () => watchlist.find(w => w.symbol === selectedSymbol) ?? { symbol: selectedSymbol, name: selectedSymbol },
+    [watchlist, selectedSymbol]
+  )
 
-  const chartBars = useMemo(() => cleanBars(data ?? []), [data])
+  // Only a symbol outside the watchlist (picked in the screener) needs its own request.
+  const watchlistQuote = useWatchlistQuotes()(selectedSymbol, selectedType)
+  const isWatched = watchlist.some(entry => entry.symbol === selectedSymbol && entry.type === selectedType)
+  const { data: ownQuotes } = useSWR<AssetPrice[]>(
+    isWatched ? null : `/api/prices?symbols=${selectedSymbol}:${selectedType}`,
+    fetcher,
+    { refreshInterval: 30000, revalidateOnFocus: false }
+  )
+  const quote = watchlistQuote ?? ownQuotes?.find(candidate => candidate.symbol === selectedSymbol)
+  const { data: indices = [] } = useSWR<MarketIndex[]>('/api/indices', fetcher, { revalidateOnFocus: false })
+
+  const chartBars = useMemo(() => withLatestQuote(cleanBars(data ?? []), quote), [data, quote])
 
   useEffect(() => {
     if (!chartRef.current) return
@@ -77,8 +89,9 @@ export default function CandlestickChart() {
       const chart = createChart(chartRef.current, {
         layout: {
           background: { type: ColorType.Solid, color: '#080808' },
-          textColor: '#555',
-          fontFamily: 'JetBrains Mono, monospace',
+          textColor: '#8a8a8a',
+          // Canvas text cannot resolve the CSS variable behind the page font.
+          fontFamily: getComputedStyle(chartRef.current).fontFamily || 'monospace',
           fontSize: 10,
         },
         grid: {
@@ -92,7 +105,7 @@ export default function CandlestickChart() {
         },
         rightPriceScale: {
           borderColor: '#1a1a1a',
-          textColor: '#555',
+          textColor: '#8a8a8a',
           // Leave the bottom 25% of the pane for the volume histogram overlay.
           scaleMargins: { top: 0.1, bottom: 0.25 },
         },
@@ -138,7 +151,7 @@ export default function CandlestickChart() {
       const tooltip = document.createElement('div')
       tooltip.style.cssText = `
         position: absolute; display: none; top: 8px; z-index: 20;
-        padding: 3px 6px; font-size: 10px; font-family: 'JetBrains Mono', monospace;
+        padding: 3px 6px; font-size: 10px; font-family: inherit;
         background: #0a0a0a; color: #c8c8c8; border: 1px solid #00ff41;
         border-radius: 2px; pointer-events: none; white-space: nowrap;
       `
@@ -233,13 +246,8 @@ export default function CandlestickChart() {
     seriesRef.current.setData(chartBars.map(b => ({ time: b.time, value: b.close })))
     volumeSeriesRef.current?.setData(volumePoints(chartBars))
 
-    // News markers: match general market headlines against this symbol's
-    // display name, then pin each match to its nearest trading day's bar.
-    const relevantNews = newsMatchTerm
-      ? news.filter(n =>
-          n.title.toLowerCase().includes(newsMatchTerm) || n.summary.toLowerCase().includes(newsMatchTerm)
-        )
-      : []
+    // News markers: pin each headline about this asset to its nearest trading day's bar.
+    const relevantNews = news.filter(item => newsMatchesAsset(item, newsAsset))
     const newsByTime = new Map<string, NewsItem>()
     for (const item of relevantNews) {
       const barTime = nearestBarTime(chartBars, new Date(item.publishedAt).getTime())
@@ -256,8 +264,10 @@ export default function CandlestickChart() {
       }))
     )
 
-    chartInstance.current?.timeScale().fitContent()
-  }, [chartBars, news, newsMatchTerm])
+  }, [chartBars, news, newsAsset])
+
+  // Refit for a new series only; a quote refresh must not undo the user's zoom.
+  useEffect(() => { chartInstance.current?.timeScale().fitContent() }, [data])
 
   const lastBar = chartBars[chartBars.length - 1]
   const firstBar = chartBars[0]
@@ -265,7 +275,18 @@ export default function CandlestickChart() {
     ? ((lastBar.close - firstBar.close) / firstBar.close) * 100
     : 0
   const isUp = overallChange >= 0
-  const chartQuality = chartBars[0]?.quality
+  // The header price is only as fresh as the quote behind it.
+  const historyQuality = chartBars[0]?.quality
+  const usesQuote = Boolean(quote && lastBar?.close === quote.price)
+  const chartQuality = historyQuality !== 'demo' && usesQuote ? quote?.quality : historyQuality
+  const currency = quote?.currency
+  const basePrice = lastBar && isQuoteCurrency(currency) && currency !== baseCurrency
+    ? convertMoney(lastBar.close, currency, baseCurrency, buildFxRates(indices))
+    : null
+  const historySource = chartBars[0]?.source ?? 'Nieznane źródło'
+  const sourceLabel = usesQuote && quote?.source && quote.source !== historySource
+    ? `${historySource} + ${quote.source.split(' — ')[0]}`
+    : historySource
   const loadFailed = Boolean(error && chartBars.length === 0)
   const qualityLabel = chartQuality === 'demo' ? 'DEMO' : chartQuality === 'delayed' ? 'OPÓŹN.' : chartQuality === 'live' ? 'LIVE'
     : lastBar ? undefined : loadFailed ? 'BŁĄD' : data === undefined || isLoading ? 'ŁADOWANIE' : 'BRAK DANYCH'
@@ -287,7 +308,7 @@ export default function CandlestickChart() {
                 'px-2 py-0.5 text-[10px] border transition-colors',
                 days === tf.days
                   ? 'border-[#00ff41] text-[#00ff41]'
-                  : 'border-[#1c1c1c] text-[#444] hover:border-[#00ff41] hover:text-[#00ff41]'
+                  : 'border-[#1c1c1c] text-terminal-dim hover:border-[#00ff41] hover:text-[#00ff41]'
               )}
             >
               {tf.label}
@@ -296,39 +317,48 @@ export default function CandlestickChart() {
         </div>
       }
     >
-      {lastBar && (
-        <div className="flex items-center gap-4 px-3 py-1.5 border-b border-[#111] text-[11px]">
-          <span className={clsx('font-bold text-[15px] num', isUp ? 'text-[#00ff41]' : 'text-[#ff0040]')}>
-            {formatPrice(lastBar.close)}
-          </span>
-          <span className={clsx('font-bold num', isUp ? 'text-[#00ff41]' : 'text-[#ff0040]')}>
-            {isUp ? '▲' : '▼'} {Math.abs(overallChange).toFixed(2)}%
-            <span className="text-[#333] font-normal ml-1">
-              {TIMEFRAMES.find(t => t.days === days)?.label}
+      <div className="flex flex-col h-full">
+        {lastBar && (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-0.5 px-3 py-1.5 border-b border-[#111] text-[11px]">
+            <span className={clsx('font-bold text-[15px] num', isUp ? 'text-[#00ff41]' : 'text-[#ff0040]')}>
+              {formatPrice(lastBar.close)}
+              {currency && <span className="ml-1 text-[10px]">{currency}</span>}
             </span>
-          </span>
-          <span className="text-[#333]">│</span>
-          <span className="text-[#444]">O <span className="text-[#666]">{formatPrice(lastBar.open)}</span></span>
-          <span className="text-[#444]">H <span className="text-[#00ff41]">{formatPrice(lastBar.high)}</span></span>
-          <span className="text-[#444]">L <span className="text-[#ff0040]">{formatPrice(lastBar.low)}</span></span>
-          <span className="ml-auto text-[9px] text-[#444]" title={lastBar.lastUpdated ? new Date(lastBar.lastUpdated).toLocaleString('pl-PL') : undefined}>
-            {lastBar.source ?? 'Nieznane źródło'}
-          </span>
-        </div>
-      )}
+            {basePrice != null && (
+              <span className="text-terminal-muted num" title="Przeliczone po bieżącym kursie">≈ {formatPrice(basePrice)} {baseCurrency}</span>
+            )}
+            <span className={clsx('font-bold num', isUp ? 'text-[#00ff41]' : 'text-[#ff0040]')}>
+              {isUp ? '▲' : '▼'} {Math.abs(overallChange).toFixed(2)}%
+              <span className="text-terminal-dim font-normal ml-1">
+                {TIMEFRAMES.find(t => t.days === days)?.label}
+              </span>
+            </span>
+            <span className="text-terminal-dim">│</span>
+            <span className="text-terminal-dim">O <span className="text-terminal-muted">{formatPrice(lastBar.open)}</span></span>
+            <span className="text-terminal-dim">H <span className="text-[#00ff41]">{formatPrice(lastBar.high)}</span></span>
+            <span className="text-terminal-dim">L <span className="text-[#ff0040]">{formatPrice(lastBar.low)}</span></span>
+            <span className="ml-auto text-[9px] text-terminal-dim" title={`Historia: ${historySource}${usesQuote ? ` · cena: ${quote?.source ?? 'nieznane'} · ${new Date(quote!.lastUpdated).toLocaleString('pl-PL')}` : ''}`}>
+              {sourceLabel}
+            </span>
+          </div>
+        )}
 
-      <div className="relative flex-1 min-h-[200px]">
-        {isLoading && !loadFailed && chartBars.length === 0 && (
-          <div className="absolute inset-0 flex items-center justify-center text-[#333] text-xs z-10">
-            <span className="blink text-[#00ff41] mr-2">█</span> Ładowanie wykresu...
+        <div className="relative flex-1 min-h-[200px]">
+          {isLoading && !loadFailed && chartBars.length === 0 && (
+            <div className="absolute inset-0 flex items-center justify-center text-terminal-dim text-xs z-10">
+              <span className="blink text-[#00ff41] mr-2">█</span> Ładowanie wykresu...
+            </div>
+          )}
+          {(loadFailed || (!isLoading && data !== undefined && chartBars.length === 0)) && (
+            <div className="absolute inset-0 flex items-center justify-center text-terminal-dim text-xs z-10">
+              {loadFailed ? '⚠ Błąd pobierania wykresu' : `Brak danych dla ${selectedSymbol}`}
+            </div>
+          )}
+          {/* Out of flow, so the canvas never props its own container open when the panel shrinks. */}
+          <div className="absolute inset-0">
+            <div ref={chartRef} className="w-full h-full" />
           </div>
-        )}
-        {(loadFailed || (!isLoading && data !== undefined && chartBars.length === 0)) && (
-          <div className="absolute inset-0 flex items-center justify-center text-[#444] text-xs z-10">
-            {loadFailed ? '⚠ Błąd pobierania wykresu' : `Brak danych dla ${selectedSymbol}`}
-          </div>
-        )}
-        <div ref={chartRef} className="w-full h-full" />
+        </div>
       </div>
     </TerminalCard>
   )
