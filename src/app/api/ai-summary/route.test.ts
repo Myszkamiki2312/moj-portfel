@@ -34,8 +34,8 @@ const expectedSectors = [
 it('takes sectors from real quotes and keeps their ETFs out of the asset average', async () => {
   const summary = await (await GET()).json()
   expect(summary.sectors).toEqual(expectedSectors)
-  expect(summary.summary).toContain('-3.00%')
-  expect(summary.keyPoints).toContain('Najlepszy wynik: BTC -1.00%')
+  expect(summary.summary).toContain('−3,00%')
+  expect(summary.keyPoints).toContain('Najlepszy wynik: BTC −1,00%')
 })
 
 it('replaces sector numbers made up by the model', async () => {

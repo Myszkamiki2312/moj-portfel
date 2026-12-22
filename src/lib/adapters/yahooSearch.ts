@@ -1,3 +1,4 @@
+import { polishName } from '@/lib/utils/companyName'
 import type { NewsItem, SymbolMatch } from '@/types'
 import { cleanSymbol, marketInstrument } from '@/lib/markets'
 import { fetchFresh } from '@/lib/utils/fetchFresh'
@@ -30,7 +31,7 @@ export async function searchSymbols(query: string): Promise<SymbolMatch[]> {
     const instrument = marketInstrument(symbol)
     if (instrument) return [{ symbol, name: instrument.name, type: 'stock', exchange: instrument.kind }]
     if ((quoteType !== 'EQUITY' && quoteType !== 'ETF') || cleanSymbol(symbol) !== symbol) return []
-    return [{ symbol, name, type: 'stock', exchange: exchDisp }]
+    return [{ symbol, name: polishName(name), type: 'stock', exchange: exchDisp }]
   })
 }
 

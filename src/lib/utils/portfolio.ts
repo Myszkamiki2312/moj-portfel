@@ -1,4 +1,4 @@
-import type { AssetPrice, DailyClose, PortfolioCurrency, Purchase, WatchlistEntry } from '@/types'
+import type { AssetPrice, DailyClose, PortfolioCurrency, Purchase, Sale, WatchlistEntry } from '@/types'
 import { convertMoney, isQuoteCurrency, type FxRatesToPln, type QuoteCurrency } from './currency'
 
 export interface PositionMetrics {
@@ -12,7 +12,16 @@ export interface PositionMetrics {
 export interface PortfolioPoint {
   time: string
   value: number
+  /** What the units held on that day were bought for. */
   cost: number
+  /** Gain on units sold up to that day. */
+  realized: number
+}
+
+/** Units bought together and, unless still held, sold together. */
+interface Lot {
+  purchase: Purchase
+  sale?: Sale
 }
 
 /** Currencies whose daily rates value a portfolio; the zloty is the reference. */
@@ -37,22 +46,60 @@ export function entryPurchases(entry: WatchlistEntry): Purchase[] {
   }]
 }
 
-/** Entry fields for a list of purchases, with the totals that follow from it. */
-export function purchaseFields(purchases: Purchase[]): Pick<WatchlistEntry, 'purchases' | 'quantity' | 'avgPrice' | 'purchaseFxRateToPln'> {
-  if (!purchases.length) return { purchases: undefined, quantity: undefined, avgPrice: undefined, purchaseFxRateToPln: undefined }
-  const quantity = purchases.reduce((sum, item) => sum + item.quantity, 0)
-  const cost = purchases.reduce((sum, item) => sum + item.quantity * item.price, 0)
+/** Removing an asset also deletes its transactions, so ask first when there are any. */
+export function confirmRemoval(entry: WatchlistEntry): boolean {
+  return !entryPurchases(entry).length || window.confirm(`Usunąć ${entry.name}? Znikną też zapisane zakupy i sprzedaże.`)
+}
+
+const byDate = (a: Purchase, b: Purchase) => (a.date ?? '').localeCompare(b.date ?? '')
+
+/**
+ * Splits purchases into sold and held units; the oldest are sold first. Undated purchases count as the oldest.
+ * Null when more was sold than owned on the day of a sale.
+ */
+export function matchSales(purchases: Purchase[], sales: Sale[] = []): Lot[] | null {
+  const open = [...purchases].sort(byDate).map(item => ({ ...item }))
+  const lots: Lot[] = []
+  for (const sale of [...sales].sort(byDate)) {
+    let left = sale.quantity
+    // Fractions such as 0.1 + 0.2 do not add up exactly.
+    const dust = sale.quantity * 1e-9
+    for (const item of open) {
+      if (left <= dust) break
+      if ((item.date ?? '') > sale.date || item.quantity <= 0) continue
+      const quantity = Math.min(item.quantity, left)
+      lots.push({ purchase: { ...item, quantity }, sale: { ...sale, quantity } })
+      item.quantity = item.quantity - quantity <= dust ? 0 : item.quantity - quantity
+      left -= quantity
+    }
+    if (left > dust) return null
+  }
+  return [...lots, ...open.filter(item => item.quantity > 0).map(purchase => ({ purchase }))]
+}
+
+/** Purchases, or the parts of them, that are still held. */
+export function heldPurchases(entry: WatchlistEntry): Purchase[] {
+  return (matchSales(entryPurchases(entry), entry.sales) ?? []).flatMap(lot => lot.sale ? [] : [lot.purchase])
+}
+
+/** Entry fields for purchases and sales, with the totals that follow from them. */
+export function transactionFields(purchases: Purchase[], sales: Sale[] = []): Pick<WatchlistEntry, 'purchases' | 'sales' | 'quantity' | 'avgPrice' | 'purchaseFxRateToPln'> {
+  if (!purchases.length) return { purchases: undefined, sales: undefined, quantity: undefined, avgPrice: undefined, purchaseFxRateToPln: undefined }
+  const held = heldPurchases({ symbol: '', name: '', type: 'stock', purchases, sales })
+  const quantity = held.reduce((sum, item) => sum + item.quantity, 0)
+  const cost = held.reduce((sum, item) => sum + item.quantity * item.price, 0)
   return {
-    purchases: [...purchases].sort((a, b) => (a.date ?? '').localeCompare(b.date ?? '')),
-    quantity,
-    avgPrice: cost / quantity,
-    purchaseFxRateToPln: purchases.every(item => item.fxToPln)
-      ? purchases.reduce((sum, item) => sum + item.quantity * item.price * item.fxToPln!, 0) / cost
+    purchases: [...purchases].sort(byDate),
+    sales: sales.length ? [...sales].sort(byDate) : undefined,
+    quantity: quantity || undefined,
+    avgPrice: quantity ? cost / quantity : undefined,
+    purchaseFxRateToPln: held.length && held.every(item => item.fxToPln)
+      ? held.reduce((sum, item) => sum + item.quantity * item.price * item.fxToPln!, 0) / cost
       : undefined,
   }
 }
 
-/** Cost in the portfolio currency at the rates of the purchase day; today's rates fill in for missing ones. */
+/** Money of a purchase or a sale in the portfolio currency at the rates of its day; today's rates fill in for missing ones. */
 export function purchaseCost(purchase: Purchase, currency: QuoteCurrency, base: PortfolioCurrency, rates: FxRatesToPln): number | null {
   const amount = purchase.quantity * purchase.price
   if (currency === base) return amount
@@ -69,13 +116,26 @@ function usesTodaysRate(purchase: Purchase, currency: QuoteCurrency, base: Portf
   return (currency !== 'PLN' && !purchase.fxToPln) || (base !== 'PLN' && !purchase.ratesToPln?.[base])
 }
 
+/** Gain on sold units, or null when a rate is missing. */
+export function realizedGain(entry: WatchlistEntry, currency: QuoteCurrency, base: PortfolioCurrency, rates: FxRatesToPln): number | null {
+  let gain = 0
+  for (const { purchase, sale } of matchSales(entryPurchases(entry), entry.sales) ?? []) {
+    if (!sale) continue
+    const received = purchaseCost(sale, currency, base, rates)
+    const paid = purchaseCost(purchase, currency, base, rates)
+    if (received === null || paid === null) return null
+    gain += received - paid
+  }
+  return gain
+}
+
 export function calculatePosition(
   entry: WatchlistEntry,
   price: AssetPrice | undefined,
   base: PortfolioCurrency,
   rates: FxRatesToPln
 ): PositionMetrics | null {
-  const purchases = entryPurchases(entry)
+  const purchases = heldPurchases(entry)
   if (!purchases.length || !isUsableQuote(price) || !isQuoteCurrency(price.currency)) return null
   const currency = price.currency
   const value = convertMoney(price.price * purchases.reduce((sum, item) => sum + item.quantity, 0), currency, base, rates)
@@ -114,18 +174,25 @@ export interface PortfolioHolding {
   currency: QuoteCurrency
   /** Purchases without a date are ignored. */
   purchases: Purchase[]
+  sales?: Sale[]
   closes: DailyClose[]
 }
 
-/** Daily value and invested money. Days on which any held asset has no known price or rate are left out. */
+/** Daily value, cost of what was held and gain on what was sold. Days on which any held asset has no known price or rate are left out. */
 export function portfolioHistory(holdings: PortfolioHolding[], fx: FxHistory, base: PortfolioCurrency, rates: FxRatesToPln): PortfolioPoint[] {
-  const held = holdings.map(({ currency, purchases, closes }) => ({
+  const held = holdings.map(({ currency, purchases, sales, closes }) => ({
     currency,
-    purchases: purchases.flatMap(item => item.date ? [{ date: item.date, quantity: item.quantity, cost: purchaseCost(item, currency, base, rates) }] : []),
+    lots: (matchSales(purchases, sales) ?? []).flatMap(({ purchase, sale }) => purchase.date ? [{
+      bought: purchase.date,
+      sold: sale?.date,
+      quantity: purchase.quantity,
+      cost: purchaseCost(purchase, currency, base, rates),
+      received: sale ? purchaseCost(sale, currency, base, rates) : 0,
+    }] : []),
     closes,
     closeAt: closeCursor(closes),
-  })).filter(item => item.purchases.length)
-  const start = held.flatMap(item => item.purchases.map(purchase => purchase.date)).sort()[0]
+  })).filter(item => item.lots.length)
+  const start = held.flatMap(item => item.lots.map(lot => lot.bought)).sort()[0]
   if (!start) return []
 
   const usd = closeCursor(fx.USD)
@@ -138,16 +205,20 @@ export function portfolioHistory(holdings: PortfolioHolding[], fx: FxHistory, ba
     const dayRates: FxRatesToPln = { PLN: 1, USD: usd(time), EUR: eur(time), GBP: pounds, GBX: pounds && pounds / 100 }
     let value = 0
     let cost = 0
+    let realized = 0
     for (const item of held) {
       const close = item.closeAt(time)
-      const owned = item.purchases.filter(purchase => purchase.date <= time)
+      const known = item.lots.filter(lot => lot.bought <= time)
+      if (known.some(lot => lot.cost === null || lot.received === null)) return []
+      const owned = known.filter(lot => !lot.sold || lot.sold > time)
+      realized += known.reduce((sum, lot) => lot.sold && lot.sold <= time ? sum + lot.received! - lot.cost! : sum, 0)
       if (!owned.length) continue
       const worth = close === undefined ? null
-        : convertMoney(close * owned.reduce((sum, purchase) => sum + purchase.quantity, 0), item.currency, base, dayRates)
-      if (worth === null || owned.some(purchase => purchase.cost === null)) return []
+        : convertMoney(close * owned.reduce((sum, lot) => sum + lot.quantity, 0), item.currency, base, dayRates)
+      if (worth === null) return []
       value += worth
-      cost += owned.reduce((sum, purchase) => sum + purchase.cost!, 0)
+      cost += owned.reduce((sum, lot) => sum + lot.cost!, 0)
     }
-    return [{ time, value, cost }]
+    return [{ time, value, cost, realized }]
   })
 }

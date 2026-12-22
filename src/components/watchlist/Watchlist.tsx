@@ -3,24 +3,21 @@ import { useState, useRef, useEffect, useMemo } from 'react'
 import useSWR from 'swr'
 import { clsx } from 'clsx'
 import { useStore } from '@/lib/store/useStore'
-import { formatCurrency, formatPrice } from '@/lib/utils/formatters'
+import { formatPrice } from '@/lib/utils/formatters'
 import { displayWatchlistPrices, fetchWatchlistPrices, type WatchlistPricesError, watchlistPricesKey, watchlistPricesWarning } from '@/lib/utils/watchlistPrices'
 import {
   buildFxRates,
   convertMoney,
   isQuoteCurrency,
-  PORTFOLIO_CURRENCIES,
 } from '@/lib/utils/currency'
-import type { AssetPrice, MarketIndex, PortfolioCurrency, SymbolMatch, WatchlistEntry } from '@/types'
+import type { AssetPrice, MarketIndex, SymbolMatch, WatchlistEntry } from '@/types'
 import Card from '@/components/ui/Card'
 import ChangePill from '@/components/ui/ChangePill'
 import { SkeletonBlock } from '@/components/ui/Skeleton'
 import SymbolSearch from '@/components/ui/SymbolSearch'
 import { marketInstrument } from '@/lib/markets'
-import { calculatePosition, entryPurchases, isPositiveFinite, isUsableQuote, type PositionMetrics } from '@/lib/utils/portfolio'
-import PortfolioHistory from './PortfolioHistory'
-import PurchaseEditor from './PurchaseEditor'
-import PortfolioDataTools from './PortfolioDataTools'
+import { confirmRemoval, isPositiveFinite, isUsableQuote } from '@/lib/utils/portfolio'
+import Portfolio from './Portfolio'
 
 const fetcher = async (url: string) => {
   const response = await fetch(url)
@@ -37,13 +34,11 @@ export default function Watchlist() {
     checkAlerts,
     alerts,
     baseCurrency,
-    setBaseCurrency,
   } = useStore()
 
   const prevPrices = useRef<Record<string, number>>({})
   const [flashMap, setFlashMap] = useState<Record<string, 'up' | 'down' | null>>({})
   const flashTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const [editingSymbol, setEditingSymbol] = useState<string | null>(null)
   const { lists, createList, deleteList, toggleInList } = useStore()
   const [openList, setOpenList] = useState<string | null>(null)
   const list = openList !== null && lists.includes(openList) ? openList : null
@@ -93,7 +88,6 @@ export default function Watchlist() {
   })
 
   const priceMap = Object.fromEntries(prices.map(p => [p.symbol, p]))
-  const currencies = Object.fromEntries(prices.map(price => [price.symbol, price.currency]))
   const fxRates = buildFxRates(indices)
   const hasDemoPrices = prices.some(price => price.quality === 'demo')
   const hasDelayedPrices = prices.some(price => price.quality === 'delayed')
@@ -101,43 +95,14 @@ export default function Watchlist() {
     ? pricesLoading && !pricesError ? 'Ładowanie' : 'Brak cen'
     : hasDemoPrices ? 'Część danych demo' : hasDelayedPrices ? 'Opóźnione' : 'Na żywo'
   const qualityColor = prices.length === 0 ? pricesError ? 'red' : 'muted' : hasDemoPrices || hasDelayedPrices ? 'amber' : 'green'
-  // Portfolio totals — wait for all position prices before computing P&L
-  // (avoids showing large fake loss while prices are still loading)
-  const portfolioEntries = entries.filter(entry => entryPurchases(entry).length > 0)
-  const portfolioMetrics = portfolioEntries.map(entry => calculatePosition(entry, priceMap[entry.symbol], baseCurrency, fxRates))
-  const hasMissingPortfolioQuote = portfolioEntries.some(entry => !isUsableQuote(priceMap[entry.symbol]))
-  const portfolioPricesLoaded = portfolioEntries.length > 0 && portfolioMetrics.every(metric => metric !== null)
-  const validMetrics = portfolioMetrics.filter((metric): metric is PositionMetrics => metric !== null)
-  const totalValue = validMetrics.reduce((sum, metric) => sum + metric.value, 0)
-  const totalCost = validMetrics.reduce((sum, metric) => sum + metric.cost, 0)
-  const totalPnl    = totalValue - totalCost
-  const totalPnlPct = totalCost > 0 ? (totalPnl / totalCost) * 100 : 0
-  const hasPortfolio = portfolioEntries.length > 0
-  const usesEstimatedPurchaseFx = validMetrics.some(metric => metric.estimatedPurchaseFx)
-  const fxIndices = indices.filter(index => index.quality !== 'demo' && ['USDPLN', 'EURPLN', 'GBPPLN'].includes(index.symbol))
-  const fxDetails = fxIndices.map(index => `${index.name}: ${index.source}`).join('\n')
 
   return (
+    <div className="flex flex-col gap-6">
+    <Portfolio list={list} entries={entries} quotes={priceMap} fxRates={fxRates} indices={indices} loading={pricesLoading && !pricesError} />
     <Card
       title="Obserwowane"
       badge={qualityBadge}
       badgeColor={qualityColor}
-      action={
-        <div className="flex" role="group" aria-label="Waluta portfela">
-          {PORTFOLIO_CURRENCIES.map(currency => (
-            <button
-              key={currency}
-              type="button"
-              onClick={() => setBaseCurrency(currency)}
-              aria-pressed={currency === baseCurrency}
-              title={`Przelicz na ${currency}`}
-              className={clsx('chip !px-2', currency === baseCurrency && 'chip-on')}
-            >
-              {currency}
-            </button>
-          ))}
-        </div>
-      }
     >
       <ListTabs lists={lists} active={list} onOpen={setOpenList} onCreate={createList} onDelete={deleteList} />
       {pricesWarning && (
@@ -151,8 +116,6 @@ export default function Watchlist() {
           const p = priceMap[entry.symbol]
           const isSelected = selectedSymbol === entry.symbol
           const flash = flashMap[entry.symbol]
-          const hasPos = entryPurchases(entry).length > 0
-          const position = hasPos ? calculatePosition(entry, p, baseCurrency, fxRates) : null
 
           // Convert the displayed price into the selected base currency --
           // falls back to the native price/currency if conversion isn't
@@ -170,8 +133,6 @@ export default function Watchlist() {
               <div
                 onClick={() => {
                   setSelectedSymbol(entry.symbol, entry.type)
-                  // Close editor if another row is clicked
-                  if (editingSymbol && editingSymbol !== entry.symbol) setEditingSymbol(null)
                 }}
                 className={clsx(
                   'group flex cursor-pointer items-center gap-3 px-4 py-2.5 transition-colors',
@@ -185,18 +146,9 @@ export default function Watchlist() {
                     <span>{entry.symbol}</span>
                     {/* Touch screens have no hover, so the actions stay visible there. */}
                     <span className="flex transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0">
-                      {!instrument && <button
-                        type="button"
-                        onClick={e => { e.stopPropagation(); setEditingSymbol(s => s === entry.symbol ? null : entry.symbol) }}
-                        title="Zakupy: data, ilość i cena"
-                        aria-label={`Zakupy ${entry.symbol}`}
-                        className="rounded px-1.5 hover:text-accent"
-                      >
-                        ✎
-                      </button>}
                       <button
                         type="button"
-                        onClick={e => { e.stopPropagation(); if (list === null) removeFromWatchlist(entry.symbol); else toggleInList(entry.symbol, list) }}
+                        onClick={e => { e.stopPropagation(); if (list === null) { if (confirmRemoval(entry)) removeFromWatchlist(entry.symbol) } else toggleInList(entry.symbol, list) }}
                         title={list === null ? `Usuń ${entry.symbol}` : `Usuń ${entry.symbol} z listy ${list}`}
                         aria-label={`Usuń ${entry.symbol}`}
                         className="rounded px-1.5 hover:text-down"
@@ -212,25 +164,10 @@ export default function Watchlist() {
                     {convertedPrice != null ? formatPrice(convertedPrice) : p && isPositiveFinite(p.price) ? formatPrice(p.price) : '—'}
                     {displayCurrency && displayCurrency !== baseCurrency && <span className="ml-1 text-xs text-muted">{displayCurrency}</span>}
                   </div>
-                  {position && (
-                    <div className={clsx('num text-xs', position.pnl >= 0 ? 'text-up' : 'text-down')} title="Zysk lub strata na pozycji">
-                      {position.pnl >= 0 ? '+' : ''}{formatCurrency(position.pnl, baseCurrency)} ({position.pnlPct >= 0 ? '+' : ''}{position.pnlPct.toFixed(1)}%)
-                    </div>
-                  )}
-                  {hasPos && !position && <div className="text-xs text-muted">Brak wyceny</div>}
                 </div>
                 <div className="w-[76px] shrink-0 text-right" title="Zmiana dzienna"><ChangePill percent={p?.changePercent24h} /></div>
               </div>
 
-              {/* Inline position editor */}
-              {editingSymbol === entry.symbol && (
-                <PurchaseEditor
-                  entry={entry}
-                  quote={p}
-                  fxRates={fxRates}
-                  onClose={() => setEditingSymbol(null)}
-                />
-              )}
             </div>
           )
         })}
@@ -238,46 +175,10 @@ export default function Watchlist() {
         <AddSymbol list={list} />
       </div>
 
-      {/* Portfolio summary — only shown once all prices loaded to avoid fake P&L on mount */}
-      {hasPortfolio && totalCost > 0 && portfolioPricesLoaded && (
-        <div className="border-t border-line px-4 py-3">
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="font-medium">{list === null ? 'Mój portfel' : `Portfel: ${list}`}</span>
-            <span className="num text-lg">{formatCurrency(totalValue, baseCurrency)}</span>
-          </div>
-          <div className="flex items-baseline justify-between gap-2 text-xs">
-            <span className="text-muted">Koszt: <span className="num">{formatCurrency(totalCost, baseCurrency)}</span></span>
-            <span className={clsx('num font-medium', totalPnl >= 0 ? 'text-up' : 'text-down')}>
-              {totalPnl >= 0 ? '+' : ''}{formatCurrency(totalPnl, baseCurrency)} ({totalPnlPct >= 0 ? '+' : ''}{totalPnlPct.toFixed(2)}%)
-            </span>
-          </div>
-          {usesEstimatedPurchaseFx && (
-            <p className="mt-2 text-xs text-warn" title="Otwórz zakup i uzupełnij jego datę">
-              ⚠ Zakupy bez kursu waluty z dnia zakupu są liczone po bieżącym
-            </p>
-          )}
-          <PortfolioHistory entries={portfolioEntries} quotes={priceMap} baseCurrency={baseCurrency} fxRates={fxRates} />
-          {fxIndices.length > 0 && (
-            <p className="num mt-2 text-xs text-muted" title={fxDetails}>
-              {fxRates.USD ? `USD/PLN ${fxRates.USD.toFixed(4)}` : 'USD/PLN —'}
-              {' · '}
-              {fxRates.EUR ? `EUR/PLN ${fxRates.EUR.toFixed(4)}` : 'EUR/PLN —'}
-              {fxRates.GBP ? ` · GBP/PLN ${fxRates.GBP.toFixed(4)}` : ''}
-            </p>
-          )}
-        </div>
-      )}
-      {hasPortfolio && !portfolioPricesLoaded && !pricesLoading && (
-        <p role="status" className="border-t border-line px-4 py-3 text-xs text-warn">
-          {hasMissingPortfolioQuote
-            ? 'Brak pełnej wyceny portfela. Oczekiwanie na rzeczywiste kursy pozycji.'
-            : 'Brak pełnej wyceny portfela. Brakuje kursu FX lub obsługi waluty notowania.'}
-        </p>
-      )}
-      <PortfolioDataTools currencies={currencies} />
       </>
       )}
     </Card>
+    </div>
   )
 }
 

@@ -197,3 +197,12 @@ describe('parsePortfolioBackup', () => {
     expect(Number.isNaN(new Date(backup.exportedAt).getTime())).toBe(false)
   })
 })
+
+it('keeps sales and refuses a file that sells more than was bought', () => {
+  const file = (quantity: number) => ({ version: 1, baseCurrency: 'PLN', alerts: [], watchlist: [{
+    symbol: 'PKN.WA', name: 'ORLEN', type: 'stock',
+    purchases: [{ date: '2026-01-05', quantity: 5, price: 80 }], sales: [{ date: '2026-02-05', quantity, price: 90 }],
+  }] })
+  expect(parsePortfolioBackup(file(2)).watchlist[0]).toMatchObject({ quantity: 3, sales: [{ date: '2026-02-05', quantity: 2, price: 90 }] })
+  expect(() => parsePortfolioBackup(file(6))).toThrow('PKN.WA')
+})

@@ -18,10 +18,9 @@ export function formatCurrency(value: number, currency = 'USD'): string {
   }).format(value)
 }
 
-export function formatPercent(value: number): string {
+export function formatPercent(value: number, decimals = 2): string {
   if (!isFinite(value)) return '—'
-  const sign = value >= 0 ? '+' : ''
-  return `${sign}${value.toFixed(2)}%`
+  return `${value >= 0 ? '+' : '−'}${Math.abs(value).toFixed(decimals).replace('.', ',')}%`
 }
 
 const COMPACT = new Intl.NumberFormat('pl-PL', { notation: 'compact', maximumFractionDigits: 2 })

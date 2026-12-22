@@ -1,7 +1,7 @@
-import type { PortfolioCurrency, PriceAlert, Purchase, WatchlistEntry } from '@/types'
+import type { PortfolioCurrency, PriceAlert, Purchase, Sale, WatchlistEntry } from '@/types'
 import { cleanSymbol } from '@/lib/markets'
 import { isPortfolioCurrency } from './currency'
-import { purchaseFields } from './portfolio'
+import { matchSales, transactionFields } from './portfolio'
 
 export interface PortfolioBackupV1 {
   version: 1
@@ -57,6 +57,8 @@ function parseWatchlist(value: unknown): WatchlistEntry[] {
     const avgPrice = optionalPositiveNumber(raw.avgPrice)
     const purchaseFxRateToPln = optionalPositiveNumber(raw.purchaseFxRateToPln)
     const purchases = parsePurchases(raw.purchases)
+    const sales = parsePurchases(raw.sales).filter((sale): sale is Sale => Boolean(sale.date))
+    if (!matchSales(purchases, sales)) throw new Error(`Nieprawidłowa sprzedaż ${symbol}: więcej niż kupiono`)
     const lists = Array.isArray(raw.lists)
       ? [...new Set(raw.lists.filter((list): list is string => typeof list === 'string' && list.trim() !== '').map(list => list.trim().slice(0, 30)))].slice(0, 20)
       : []
@@ -68,7 +70,7 @@ function parseWatchlist(value: unknown): WatchlistEntry[] {
       ...(quantity !== undefined ? { quantity } : {}),
       ...(avgPrice !== undefined ? { avgPrice } : {}),
       ...(purchaseFxRateToPln !== undefined ? { purchaseFxRateToPln } : {}),
-      ...(purchases.length ? purchaseFields(purchases) : {}),
+      ...(purchases.length ? transactionFields(purchases, sales) : {}),
       ...(lists.length ? { lists } : {}),
     }]
   })

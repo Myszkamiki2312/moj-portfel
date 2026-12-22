@@ -66,17 +66,17 @@ describe('formatPercent', () => {
   })
 
   it('prefixes a + sign for zero and positive values', () => {
-    expect(formatPercent(0)).toBe('+0.00%')
-    expect(formatPercent(5.5)).toBe('+5.50%')
+    expect(formatPercent(0)).toBe('+0,00%')
+    expect(formatPercent(5.5)).toBe('+5,50%')
   })
 
   it('does not double up the minus sign for negative values', () => {
-    expect(formatPercent(-3.2)).toBe('-3.20%')
+    expect(formatPercent(-3.2)).toBe('−3,20%')
   })
 
   it('rounds to 2 decimal places', () => {
-    expect(formatPercent(1.005)).toMatch(/^\+1\.0[01]%$/) // float rounding is not our concern here
-    expect(formatPercent(1.239)).toBe('+1.24%')
+    expect(formatPercent(1.005)).toMatch(/^\+1,0[01]%$/) // float rounding is not our concern here
+    expect(formatPercent(1.239)).toBe('+1,24%')
   })
 })
 

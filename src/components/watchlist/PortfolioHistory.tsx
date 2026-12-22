@@ -60,7 +60,7 @@ export default function PortfolioHistory({ entries, quotes, baseCurrency, fxRate
       dated.flatMap((entry, i) => {
         const quote = quotes[entry.symbol]
         if (!isUsableQuote(quote) || !isQuoteCurrency(quote.currency)) return []
-        return [{ currency: quote.currency, purchases: entryPurchases(entry), closes: upToNow(closes[i] ?? [], quote.price) }]
+        return [{ currency: quote.currency, purchases: entryPurchases(entry), sales: entry.sales, closes: upToNow(closes[i] ?? [], quote.price) }]
       }),
       { USD: upToNow(usd, fxRates.USD), EUR: upToNow(eur, fxRates.EUR), GBP: upToNow(gbp, fxRates.GBP) },
       baseCurrency,
@@ -110,7 +110,8 @@ export default function PortfolioHistory({ entries, quotes, baseCurrency, fxRate
   const shown = hovered ?? points[points.length - 1]
   const first = points[0]
   // Money paid in during the period is not a gain.
-  const result = shown && first ? (shown.value - shown.cost) - (range === 'MAX' ? 0 : first.value - first.cost) : 0
+  const gain = (point: PortfolioPoint) => point.value - point.cost + point.realized
+  const result = shown && first ? gain(shown) - (range === 'MAX' ? 0 : gain(first)) : 0
 
   return (
     <section aria-label="Historia wartości portfela" className="mt-3">
@@ -118,8 +119,8 @@ export default function PortfolioHistory({ entries, quotes, baseCurrency, fxRate
       {drawable ? <>
         <dl className="num mt-2 grid grid-cols-3 gap-2 text-xs">
           <div><dt className="flex items-center gap-1.5 text-muted"><span aria-hidden="true" className="h-0.5 w-3" style={{ background: 'rgb(var(--series-1))' }} />Wartość</dt><dd className="font-medium">{formatCurrency(shown.value, baseCurrency)}</dd></div>
-          <div><dt className="flex items-center gap-1.5 text-muted"><span aria-hidden="true" className="w-3 border-t-2 border-dashed" style={{ borderColor: 'rgb(var(--series-2))' }} />Wpłacono</dt><dd className="font-medium">{formatCurrency(shown.cost, baseCurrency)}</dd></div>
-          <div><dt className="text-muted">Wynik</dt><dd className={clsx('font-medium', result >= 0 ? 'text-up' : 'text-down')}>{result >= 0 ? '+' : ''}{formatCurrency(result, baseCurrency)}</dd></div>
+          <div><dt className="flex items-center gap-1.5 text-muted"><span aria-hidden="true" className="w-3 border-t-2 border-dashed" style={{ borderColor: 'rgb(var(--series-2))' }} />Koszt</dt><dd className="font-medium">{formatCurrency(shown.cost, baseCurrency)}</dd></div>
+          <div title="Razem z zyskiem ze sprzedaży"><dt className="text-muted">Wynik</dt><dd className={clsx('font-medium', result >= 0 ? 'text-up' : 'text-down')}>{result >= 0 ? '+' : ''}{formatCurrency(result, baseCurrency)}</dd></div>
         </dl>
         <div ref={chartRef} className="mt-2 h-[180px]" />
         <p className="mt-1 text-xs text-muted">{formatDay(first.time)} – {formatDay(shown.time)}</p>

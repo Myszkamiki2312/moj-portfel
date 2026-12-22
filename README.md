@@ -27,7 +27,8 @@ Prosty dashboard finansowy — Next.js 15, TypeScript, Tailwind CSS. Jasny i cie
 | **Portfel wielowalutowy** | Pozycje PLN/USD/EUR, historyczny kurs FX zakupu, wynik i P&L w wybranej walucie bazowej |
 | **Wyszukiwarka** | Akcje i ETF-y z całego świata, indeksy, waluty, surowce i krypto; każde aktywo ma własny link (`?symbol=PKN.WA&type=stock`) |
 | **Watchlista** | Obserwowane aktywa, własne nazwane listy, flash przy zmianie ceny |
-| **Portfel** | Zakupy z datą, ilością i ceną (podpowiadaną z dnia zakupu), zysk po kursie z dnia zakupu, wykres wartości i wpłat |
+| **Portfel** | Zakupy i sprzedaże z datą, ilością i ceną (podpowiadaną z danego dnia), zysk z posiadanych i sprzedanych sztuk (FIFO, przed podatkiem i prowizjami), wykres wartości i kosztu, przypomnienie o kopii |
+| **Sekcje na telefonie** | Dolny pasek: Rynek, Portfel, Wiadomości |
 | **Rynki** | Polska, USA, Europa, Azja, waluty, surowce i krypto; kliknięcie otwiera wykres |
 | **Dane spółki** | Opis z Wikipedii, kluczowe wskaźniki, wyniki kwartalne i roczne, podobne aktywa |
 | **Ruchy na rynku** | Spółki rosnące, spadające i najaktywniejsze w Polsce i USA |
@@ -533,7 +534,8 @@ bloomberg-dashboard/
     │   │   ├── ChangePill.tsx       # Zmiana procentowa
     │   │   ├── Header.tsx           # Wyszukiwarka i przełącznik motywu
     │   │   └── SymbolSearch.tsx     # Wyszukiwarka symboli
-    │   ├── watchlist/Watchlist.tsx  # Portfel, FX, pozycje i P&L
+    │   ├── watchlist/Watchlist.tsx  # Obserwowane, notowania i kursy FX
+    │   ├── watchlist/Portfolio.tsx  # Portfel, pozycje i P&L
     │   ├── watchlist/PortfolioDataTools.tsx # Import/eksport
     │   ├── watchlist/CloudSync.tsx  # Logowanie i synchronizacja Supabase
     │   ├── pwa/PWAControls.tsx      # Rejestracja SW i instalacja PWA

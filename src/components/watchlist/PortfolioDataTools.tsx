@@ -21,7 +21,8 @@ function csvCell(value: unknown): string {
 }
 
 export default function PortfolioDataTools({ currencies }: { currencies: Record<string, string> }) {
-  const { watchlist, alerts, baseCurrency, replacePortfolioState } = useStore()
+  const { watchlist, alerts, baseCurrency, backedUp, markBackedUp, replacePortfolioState } = useStore()
+  const needsBackup = !backedUp && watchlist.some(entry => entryPurchases(entry).length > 0)
   const inputRef = useRef<HTMLInputElement>(null)
   const [message, setMessage] = useState<string | null>(null)
 
@@ -32,22 +33,27 @@ export default function PortfolioDataTools({ currencies }: { currencies: Record<
       JSON.stringify(backup, null, 2),
       'application/json;charset=utf-8'
     )
+    markBackedUp()
     setMessage('Zapisano kopię JSON')
   }
 
   const exportCsv = () => {
-    const header = ['symbol', 'nazwa', 'typ', 'waluta_notowania', 'data_zakupu', 'ilosc', 'cena_zakupu', 'kurs_zakupu_do_PLN']
+    const header = ['symbol', 'nazwa', 'typ', 'waluta_notowania', 'transakcja', 'data', 'ilosc', 'cena', 'kurs_do_PLN']
     const rows = watchlist.flatMap(entry => {
-      const purchases = entryPurchases(entry)
-      return (purchases.length ? purchases : [undefined]).map(purchase => [
+      const transactions = [
+        ...entryPurchases(entry).map(item => ({ ...item, kind: 'kupno' })),
+        ...(entry.sales ?? []).map(item => ({ ...item, kind: 'sprzedaż' })),
+      ]
+      return (transactions.length ? transactions : [undefined]).map(item => [
         entry.symbol,
         entry.name,
         entry.type,
         currencies[entry.symbol] ?? '',
-        purchase?.date ?? '',
-        purchase?.quantity ?? '',
-        purchase?.price ?? '',
-        purchase?.fxToPln ?? '',
+        item?.kind ?? '',
+        item?.date ?? '',
+        item?.quantity ?? '',
+        item?.price ?? '',
+        item?.fxToPln ?? '',
       ])
     })
     const csv = [header, ...rows].map(row => row.map(csvCell).join(';')).join('\n')
@@ -64,6 +70,7 @@ export default function PortfolioDataTools({ currencies }: { currencies: Record<
     try {
       const backup = parsePortfolioBackup(JSON.parse(await file.text()))
       replacePortfolioState(backup)
+      markBackedUp()
       setMessage(`Zaimportowano ${backup.watchlist.length} symboli`)
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Nie udało się odczytać pliku')
@@ -73,6 +80,13 @@ export default function PortfolioDataTools({ currencies }: { currencies: Record<
   }
 
   return (
+    <>
+    {needsBackup && (
+      <div className="flex items-center gap-3 border-t border-line px-4 py-3 text-xs">
+        <p className="flex-1 text-warn">Portfel jest tylko w tej przeglądarce, a ostatnich zmian nie ma w kopii.</p>
+        <button type="button" onClick={exportJson} className="btn shrink-0">Zapisz kopię</button>
+      </div>
+    )}
     <details className="border-t border-line text-xs">
       <summary className="cursor-pointer px-4 py-3 font-medium text-muted hover:text-ink">Kopia i eksport danych</summary>
       <div className="flex flex-wrap items-center gap-2 px-4 pb-4">
@@ -98,5 +112,6 @@ export default function PortfolioDataTools({ currencies }: { currencies: Record<
       />
       </div>
     </details>
+    </>
   )
 }

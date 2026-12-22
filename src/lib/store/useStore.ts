@@ -14,6 +14,8 @@ const DEFAULT_WATCHLIST: WatchlistEntry[] = [
   { symbol: 'XRP', name: 'XRP', type: 'crypto', coinId: 'ripple' },
 ]
 
+export type Section = 'market' | 'portfolio' | 'news'
+
 interface AppStore {
   watchlist: WatchlistEntry[]
   /** The user's own lists; entries name the lists they belong to. */
@@ -25,14 +27,20 @@ interface AppStore {
   pendingBackgroundAlertIds: string[]
   backgroundTriggeredIds: string[]
   baseCurrency: PortfolioCurrency
+  /** False once a transaction changed after the last saved copy. */
+  backedUp: boolean
+  /** The section shown on phones; wide screens show everything. */
+  section: Section
 
+  openSection: (section: Section) => void
+  markBackedUp: () => void
   setSelectedSymbol: (symbol: string, type: 'stock' | 'crypto') => void
   createList: (name: string) => void
   deleteList: (name: string) => void
   toggleInList: (symbol: string, name: string) => void
   addToWatchlist: (entry: WatchlistEntry) => void
   removeFromWatchlist: (symbol: string) => void
-  updateWatchlistEntry: (symbol: string, patch: Pick<WatchlistEntry, 'quantity' | 'avgPrice' | 'purchaseFxRateToPln'>) => void
+  updateWatchlistEntry: (symbol: string, patch: Pick<WatchlistEntry, 'purchases' | 'sales' | 'quantity' | 'avgPrice' | 'purchaseFxRateToPln'>) => void
   setBaseCurrency: (currency: PortfolioCurrency) => void
   replacePortfolioState: (state: {
     watchlist: WatchlistEntry[]
@@ -67,8 +75,12 @@ export const useStore = create<AppStore>()(
       pendingBackgroundAlertIds: [],
       backgroundTriggeredIds: [],
       baseCurrency: 'PLN',
+      backedUp: false,
+      section: 'market',
 
-      setSelectedSymbol: (symbol, type) => set({ selectedSymbol: symbol, selectedType: type }),
+      openSection: section => set({ section }),
+      markBackedUp: () => set({ backedUp: true }),
+      setSelectedSymbol: (symbol, type) => set({ selectedSymbol: symbol, selectedType: type, section: 'market' }),
 
       createList: name => set(s => s.lists.includes(name) ? s : { lists: [...s.lists, name] }),
 
@@ -103,6 +115,7 @@ export const useStore = create<AppStore>()(
 
       updateWatchlistEntry: (symbol, patch) =>
         set(s => ({
+          backedUp: false,
           watchlist: s.watchlist.map(w =>
             w.symbol === symbol ? { ...w, ...patch } : w
           ),
@@ -228,6 +241,7 @@ export const useStore = create<AppStore>()(
         selectedSymbol: state.selectedSymbol,
         selectedType: state.selectedType,
         baseCurrency: state.baseCurrency,
+        backedUp: state.backedUp,
       }),
     }
   )

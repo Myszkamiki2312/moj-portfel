@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AssetPrice, WatchlistEntry } from '@/types'
 import type { FxRatesToPln } from './currency'
-import { calculatePosition, closeOn, entryPurchases, portfolioHistory, purchaseFields } from './portfolio'
+import { calculatePosition, closeOn, entryPurchases, portfolioHistory, transactionFields, matchSales, realizedGain } from './portfolio'
 
 const entry: WatchlistEntry = { symbol: 'AAPL', name: 'Apple', type: 'stock' }
 const quote = { symbol: 'AAPL', price: 150, currency: 'USD', quality: 'delayed' } as AssetPrice
@@ -11,11 +11,11 @@ const second = { date: '2026-01-06', quantity: 3, price: 120, fxToPln: 4.5, rate
 
 describe('purchases', () => {
   it('derives quantity, average price and rate with the exact total cost', () => {
-    const fields = purchaseFields([second, first])
+    const fields = transactionFields([second, first])
     expect(fields.purchases).toEqual([first, second])
     expect(fields).toMatchObject({ quantity: 4, avgPrice: 115 })
     expect(4 * 115 * fields.purchaseFxRateToPln!).toBeCloseTo(100 * 5 + 360 * 4.5)
-    expect(purchaseFields([]).quantity).toBeUndefined()
+    expect(transactionFields([]).quantity).toBeUndefined()
   })
 
   it('treats a position saved without dates as one purchase', () => {
@@ -24,7 +24,7 @@ describe('purchases', () => {
   })
 
   it('counts the cost at purchase-day rates in every portfolio currency', () => {
-    const owned = { ...entry, ...purchaseFields([first, second]) }
+    const owned = { ...entry, ...transactionFields([first, second]) }
     expect(calculatePosition(owned, quote, 'PLN', rates)).toMatchObject({ value: 2400, cost: 2120, estimatedPurchaseFx: false })
     // The same currency needs no rates at all.
     expect(calculatePosition(owned, quote, 'USD', rates)).toMatchObject({ value: 600, cost: 460, pnl: 140 })
@@ -48,21 +48,56 @@ describe('portfolioHistory', () => {
 
   it('starts at the first purchase and adds later ones on their day', () => {
     expect(portfolioHistory([{ currency: 'USD', purchases: [first, second], closes }], fx, 'PLN', rates)).toEqual([
-      { time: '2026-01-02', value: 500, cost: 500 },
-      { time: '2026-01-05', value: 550, cost: 500 },
-      { time: '2026-01-06', value: 4 * 120 * 4.5, cost: 500 + 1620 },
+      { time: '2026-01-02', value: 500, cost: 500, realized: 0 },
+      { time: '2026-01-05', value: 550, cost: 500, realized: 0 },
+      { time: '2026-01-06', value: 4 * 120 * 4.5, cost: 500 + 1620, realized: 0 },
     ])
   })
 
   it('carries the last close over days when only another market trades', () => {
     const coin = { currency: 'PLN' as const, purchases: [{ date: '2026-01-02', quantity: 1, price: 10 }], closes: [{ time: '2026-01-02', close: 10 }, { time: '2026-01-03', close: 20 }] }
     const history = portfolioHistory([{ currency: 'USD', purchases: [first], closes }, coin], fx, 'PLN', rates)
-    expect(history.find(point => point.time === '2026-01-03')).toEqual({ time: '2026-01-03', value: 520, cost: 510 })
+    expect(history.find(point => point.time === '2026-01-03')).toEqual({ time: '2026-01-03', value: 520, cost: 510, realized: 0 })
   })
 
   it('leaves out days without a price instead of showing a fake drop', () => {
     const unlisted = { currency: 'PLN' as const, purchases: [{ date: '2026-01-02', quantity: 1, price: 10 }], closes: [{ time: '2026-01-06', close: 10 }] }
     expect(portfolioHistory([{ currency: 'USD', purchases: [first], closes }, unlisted], fx, 'PLN', rates).map(point => point.time)).toEqual(['2026-01-06'])
     expect(portfolioHistory([{ currency: 'USD', purchases: [{ quantity: 1, price: 1 }], closes }], fx, 'PLN', rates)).toEqual([])
+  })
+})
+
+describe('sales', () => {
+  const buys = [{ date: '2026-01-05', quantity: 10, price: 100, fxToPln: 4 }, { date: '2026-02-05', quantity: 10, price: 200, fxToPln: 4 }]
+  const sale = { date: '2026-03-05', quantity: 15, price: 300, fxToPln: 5 }
+  const entry = { symbol: 'X', name: 'X', type: 'stock' as const, ...transactionFields(buys, [sale]) }
+
+  it('sells the oldest units first and keeps the cost of the rest', () => {
+    expect(entry).toMatchObject({ quantity: 5, avgPrice: 200, purchaseFxRateToPln: 4 })
+    // Received 15 * 300 * 5, paid (10 * 100 + 5 * 200) * 4.
+    expect(realizedGain(entry, 'USD', 'PLN', { PLN: 1, USD: 9 })).toBe(22500 - 8000)
+  })
+
+  it('rejects selling more than was owned on that day', () => {
+    expect(matchSales(buys, [{ ...sale, quantity: 21 }])).toBeNull()
+    expect(matchSales(buys, [{ ...sale, date: '2026-01-10', quantity: 11 }])).toBeNull()
+  })
+
+  it('leaves nothing after selling fractions that do not add up exactly', () => {
+    const parts = [0.1, 0.2].map(quantity => ({ date: '2026-01-05', quantity, price: 1 }))
+    expect(transactionFields(parts, [{ date: '2026-01-06', quantity: 0.3, price: 2 }]).quantity).toBeUndefined()
+  })
+
+  it('keeps the gain in the history after the units are gone', () => {
+    const closes = [{ time: '2026-01-05', close: 100 }, { time: '2026-01-06', close: 150 }, { time: '2026-01-07', close: 170 }]
+    expect(portfolioHistory([{
+      currency: 'PLN', closes,
+      purchases: [{ date: '2026-01-05', quantity: 2, price: 100 }],
+      sales: [{ date: '2026-01-07', quantity: 2, price: 160 }],
+    }], {}, 'PLN', { PLN: 1 })).toEqual([
+      { time: '2026-01-05', value: 200, cost: 200, realized: 0 },
+      { time: '2026-01-06', value: 300, cost: 200, realized: 0 },
+      { time: '2026-01-07', value: 0, cost: 0, realized: 120 },
+    ])
   })
 })

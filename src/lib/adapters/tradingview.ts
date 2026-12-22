@@ -1,3 +1,4 @@
+import { polishName } from '@/lib/utils/companyName'
 import type { AssetPrice, MarketIndex } from '@/types'
 import { marketInstrument } from '@/lib/markets'
 
@@ -113,7 +114,7 @@ function parseRow(row: ScanRow, lastUpdated: string, staleUntil: number): Parsed
 
   return {
     ticker: row.s,
-    name: typeof row.d[1] === 'string' && row.d[1] ? row.d[1] : String(row.d[0] ?? row.s),
+    name: polishName(typeof row.d[1] === 'string' && row.d[1] ? row.d[1] : String(row.d[0] ?? row.s)),
     price,
     changePercent: numberOrZero(row.d[3]),
     volume: numberOrZero(row.d[4]),

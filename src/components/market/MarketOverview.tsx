@@ -32,7 +32,7 @@ export default function MarketOverview() {
         <div>
           <div className="mb-2 flex justify-between gap-2">
             <dt className="text-muted">Dominacja BTC</dt>
-            <dd className="num font-medium">{dominance > 0 ? `${dominance.toFixed(1)}%` : '—'}</dd>
+            <dd className="num font-medium">{dominance > 0 ? `${dominance.toFixed(1).replace('.', ',')}%` : '—'}</dd>
           </div>
           <Meter value={dominance} />
         </div>

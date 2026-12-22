@@ -125,8 +125,8 @@ describe('CandlestickChart', () => {
 
     await vi.waitFor(() => expect(lineData).toHaveBeenLastCalledWith([{ time: candle.time, value: 200 }, { time: next.time, value: 180 }]))
     const legend = container.querySelector('[aria-label="Porównywane aktywa"]')
-    expect(legend?.textContent).toContain('+10.00%')
-    expect(legend?.textContent).toContain('−10.00%')
+    expect(legend?.textContent).toContain('+10,00%')
+    expect(legend?.textContent).toContain('−10,00%')
   })
 
   it('ends at the shared quote and names its currency', async () => {

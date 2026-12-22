@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { plainName } from '@/lib/utils/companyName'
+import { plainName, polishName } from '@/lib/utils/companyName'
 import { describeAsset } from './wikipedia'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -32,4 +32,10 @@ it('accepts a match by name only when the whole name agrees', async () => {
   expect(await describeAsset('MIL.WA', 'stock')).toBeNull()
   stubApis([null, 'Bank Millennium SA'], () => ['Q2'], entity('Bank Millennium'))
   expect(await describeAsset('MIL.WA', 'stock')).toMatchObject({ language: 'en' })
+})
+
+it('gives Polish letters back to company names', () => {
+  expect(polishName('ORLEN Spolka Akcyjna')).toBe('ORLEN S.A.')
+  expect(polishName('Lubelski Wegiel BOGDANKA SA')).toBe('Lubelski Węgiel BOGDANKA SA')
+  expect(polishName('Apple Inc.')).toBe('Apple Inc.')
 })

@@ -1,3 +1,4 @@
+import { polishName } from '@/lib/utils/companyName'
 import type { AssetDetails, EarningsEvent, FinancialPeriod, MarketMover, MarketMovers, SymbolMatch } from '@/types'
 import { candidatesFor, scannerRows, type ScanRow } from './tradingview'
 
@@ -39,7 +40,7 @@ export async function searchWarsaw(query: string): Promise<SymbolMatch[]> {
     sort: { sortBy: 'market_cap_basic', sortOrder: 'desc' },
     range: [0, 3],
   })
-  return rows.map(({ s, d }) => ({ symbol: appSymbol(s), name: text(d[0]) ?? appSymbol(s), type: 'stock', exchange: 'GPW' }))
+  return rows.map(({ s, d }) => ({ symbol: appSymbol(s), name: polishName(text(d[0]) ?? appSymbol(s)), type: 'stock', exchange: 'GPW' }))
 }
 
 export async function fetchMovers(country: MarketCountry): Promise<MarketMovers> {
@@ -54,7 +55,7 @@ export async function fetchMovers(country: MarketCountry): Promise<MarketMovers>
       const price = number(d[1])
       const changePercent = number(d[2])
       if (price === undefined || changePercent === undefined) return []
-      return [{ symbol: appSymbol(s), name: text(d[0]) ?? appSymbol(s), type: 'stock' as const, price, changePercent, currency: text(d[3]) ?? '', exchange: text(d[4]) }]
+      return [{ symbol: appSymbol(s), name: polishName(text(d[0]) ?? appSymbol(s)), type: 'stock' as const, price, changePercent, currency: text(d[3]) ?? '', exchange: text(d[4]) }]
     })
   }
   const [gainers, losers, active] = await Promise.all([load('change', 'desc'), load('change', 'asc'), load('Value.Traded', 'desc')])
@@ -77,7 +78,7 @@ export async function fetchEarnings(country: MarketCountry): Promise<EarningsEve
   })
   return rows.flatMap(({ s, d }) => {
     const seconds = number(d[1])
-    return seconds === undefined ? [] : [{ symbol: appSymbol(s), name: text(d[0]) ?? appSymbol(s), type: 'stock' as const, date: new Date(seconds * 1000).toISOString(), exchange: text(d[2]) }]
+    return seconds === undefined ? [] : [{ symbol: appSymbol(s), name: polishName(text(d[0]) ?? appSymbol(s)), type: 'stock' as const, date: new Date(seconds * 1000).toISOString(), exchange: text(d[2]) }]
   })
 }
 

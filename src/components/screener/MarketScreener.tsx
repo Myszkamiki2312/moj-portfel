@@ -116,7 +116,7 @@ export default function MarketScreener() {
                   <td className="num px-2 text-right text-muted max-sm:hidden">{formatVolume(item.turnover)}</td>
                   <td className={clsx('num px-2 text-right max-sm:hidden', item.rsi > 70 ? 'text-down' : item.rsi < 30 ? 'text-up' : 'text-muted')}>{item.rsi}</td>
                   <td className={clsx('px-2 text-right max-sm:hidden', trend.color)}>{trend.label}</td>
-                  <td className="num pl-2 pr-4 text-right text-muted max-sm:hidden">{item.volatility}%</td>
+                  <td className="num pl-2 pr-4 text-right text-muted max-sm:hidden">{String(item.volatility).replace('.', ',')}%</td>
                 </tr>
               )
             })}

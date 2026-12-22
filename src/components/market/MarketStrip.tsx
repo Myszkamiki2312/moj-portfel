@@ -1,4 +1,5 @@
 'use client'
+import { formatPercent } from '@/lib/utils/formatters'
 import { useEffect, useState } from 'react'
 import useSWR from 'swr'
 import { clsx } from 'clsx'
@@ -77,7 +78,7 @@ export default function MarketStrip() {
                 <span className="block truncate font-medium">{item.name}</span>
                 <span className="num flex justify-between gap-2">
                   <span className="text-muted">{quote ? quote.price.toLocaleString('pl-PL', { minimumFractionDigits: digits, maximumFractionDigits: digits }) : quotes ? 'Brak danych' : '…'}</span>
-                  {quote && <span className={clsx('shrink-0 font-medium', up ? 'text-up' : 'text-down')}>{up ? '+' : '−'}{Math.abs(quote.changePercent24h).toFixed(2)}%</span>}
+                  {quote && <span className={clsx('shrink-0 font-medium', up ? 'text-up' : 'text-down')}>{formatPercent(quote.changePercent24h)}</span>}
                 </span>
               </span>
             </button>

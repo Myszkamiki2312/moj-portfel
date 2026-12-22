@@ -8,13 +8,14 @@ import type { AssetPrice, MarketIndex, NewsItem, OHLCBar, SymbolMatch } from '@/
 import { useTheme } from '@/lib/hooks/useTheme'
 import ChangePill from '@/components/ui/ChangePill'
 import SymbolSearch from '@/components/ui/SymbolSearch'
-import { formatPrice } from '@/lib/utils/formatters'
+import { formatPercent, formatPrice } from '@/lib/utils/formatters'
 import { fetcher } from '@/lib/utils/fetcher'
 import { CHART_RANGES, chartRange, marketInstrument, type ChartRangeId } from '@/lib/markets'
 import { chartTime, cleanBars, formatChartDate, nearestBarTime, timeKey, withLatestQuote } from '@/lib/chart/chartHelpers'
 import { chartTheme, themeColor } from '@/lib/chart/theme'
 import PurchaseEditor from '@/components/watchlist/PurchaseEditor'
 import { buildFxRates, convertMoney, isQuoteCurrency } from '@/lib/utils/currency'
+import { confirmRemoval } from '@/lib/utils/portfolio'
 import { newsMatchesAsset } from '@/lib/utils/newsMatch'
 import { clsx } from 'clsx'
 
@@ -30,10 +31,6 @@ const historyUrl = (symbol: string, type: string, range: ChartRangeId) =>
 
 function rangeChange(bars: OHLCBar[]): number | undefined {
   return bars.length > 1 ? (bars[bars.length - 1].close / bars[0].close - 1) * 100 : undefined
-}
-
-function formatPercent(value: number): string {
-  return `${value >= 0 ? '+' : '−'}${Math.abs(value).toFixed(2)}%`
 }
 
 function seriesTheme(bars: OHLCBar[], startPrice = bars[0]?.close) {
@@ -508,7 +505,7 @@ function WatchButton({ symbol, name, type }: Compared) {
           </label>
         ))}
         {!lists.length && <p className="text-muted">Własne listy utworzysz w panelu Obserwowane.</p>}
-        <button type="button" className="btn" onClick={() => removeFromWatchlist(symbol)}>Przestań obserwować</button>
+        <button type="button" className="btn" onClick={() => { if (confirmRemoval(entry)) removeFromWatchlist(symbol) }}>Przestań obserwować</button>
       </div>
     </details>
   )

@@ -108,6 +108,9 @@ export interface Purchase {
   ratesToPln?: { USD?: number; EUR?: number }
 }
 
+/** A sale has the fields of a purchase; its price is what was received per unit. */
+export type Sale = Purchase & { date: string }
+
 export interface DailyClose {
   time: string
   close: number
@@ -125,7 +128,8 @@ export interface WatchlistEntry {
   type: 'stock' | 'crypto'
   coinId?: string
   purchases?: Purchase[]
-  /** Totals of `purchases`. */
+  sales?: Sale[]
+  /** Totals of the units still held. */
   quantity?: number
   avgPrice?: number
   purchaseFxRateToPln?: number

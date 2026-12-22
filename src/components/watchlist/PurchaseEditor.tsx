@@ -6,11 +6,18 @@ import { closesUrl } from '@/lib/markets'
 import { useStore } from '@/lib/store/useStore'
 import { isQuoteCurrency, type FxRatesToPln } from '@/lib/utils/currency'
 import { fetcher } from '@/lib/utils/fetcher'
-import { formatDay, formatPrice, localDay } from '@/lib/utils/formatters'
-import { closeOn, entryPurchases, isPositiveFinite, isUsableQuote, purchaseFields } from '@/lib/utils/portfolio'
-import type { AssetPrice, DailyClose, Purchase, WatchlistEntry } from '@/types'
+import { formatDay, formatPercent, formatPrice, localDay } from '@/lib/utils/formatters'
+import { closeOn, entryPurchases, heldPurchases, isPositiveFinite, isUsableQuote, matchSales, transactionFields } from '@/lib/utils/portfolio'
+import type { AssetPrice, DailyClose, Purchase, Sale, WatchlistEntry } from '@/types'
 
 const FIRST_DAY = '1970-01-01'
+
+type Side = 'purchase' | 'sale'
+const WORDS = {
+  purchase: { genitive: 'zakupu', accusative: 'zakup' },
+  sale: { genitive: 'sprzedaży', accusative: 'sprzedaż' },
+}
+const formatQuantity = (value: number) => value.toLocaleString('pl-PL', { maximumFractionDigits: 8 })
 
 interface PurchaseEditorProps {
   entry: WatchlistEntry
@@ -19,12 +26,16 @@ interface PurchaseEditorProps {
   onClose: () => void
 }
 
-/** Lists the purchases of one asset and adds, changes or removes them. */
+/** Lists the purchases and sales of one asset and adds, changes or removes them. */
 export default function PurchaseEditor({ entry, quote, fxRates, onClose }: PurchaseEditorProps) {
   const { addToWatchlist, updateWatchlistEntry } = useStore()
   const purchases = entryPurchases(entry)
+  const sales = entry.sales ?? []
+  const held = heldPurchases(entry).reduce((sum, item) => sum + item.quantity, 0)
   const today = localDay()
+  const [side, setSide] = useState<Side>('purchase')
   const [editing, setEditing] = useState<number | null>(null)
+  const words = WORDS[side]
   const [date, setDate] = useState(today)
   const [quantityText, setQuantityText] = useState('')
   // Undefined means "use the market value of that day".
@@ -63,26 +74,33 @@ export default function PurchaseEditor({ entry, quote, fxRates, onClose }: Purch
     setError(null)
   }
 
-  const store = (next: Purchase[]) => {
+  const store = (nextPurchases: Purchase[], nextSales: Sale[]) => {
+    if (!matchSales(nextPurchases, nextSales)) return setError('Sprzedaż nie może być większa niż liczba sztuk posiadanych w tym dniu.')
     addToWatchlist({ symbol: entry.symbol, name: entry.name, type: entry.type })
-    updateWatchlistEntry(entry.symbol, purchaseFields(next))
+    // Asks the browser not to clear this site's data when it runs out of space.
+    void navigator.storage?.persist?.().catch(() => undefined)
+    updateWatchlistEntry(entry.symbol, transactionFields(nextPurchases, nextSales))
     reset()
   }
+  const without = <T,>(items: T[], index: number) => items.filter((_, other) => other !== index)
 
   const save = () => {
     const quantity = parseFloat(quantityText)
     const price = parseFloat(shownPrice)
     const fxToPln = currency === 'PLN' ? 1 : parseFloat(shownFx)
-    if (!validDate) return setError('Podaj datę zakupu, nie późniejszą niż dzisiaj.')
+    if (!validDate) return setError(`Podaj datę ${words.genitive}, nie późniejszą niż dzisiaj.`)
     if (!isPositiveFinite(quantity)) return setError('Podaj dodatnią ilość.')
-    if (!isPositiveFinite(price)) return setError('Podaj dodatnią cenę zakupu.')
-    if (!isPositiveFinite(fxToPln)) return setError('Podaj dodatni kurs zakupu do PLN.')
-    const purchase: Purchase = { date, quantity, price, fxToPln, ratesToPln: { ...(usd ? { USD: usd } : {}), ...(eur ? { EUR: eur } : {}) } }
-    store(editing === null ? [...purchases, purchase] : purchases.map((item, i) => i === editing ? purchase : item))
+    if (!isPositiveFinite(price)) return setError(`Podaj dodatnią cenę ${words.genitive}.`)
+    if (!isPositiveFinite(fxToPln)) return setError(`Podaj dodatni kurs ${words.genitive} do PLN.`)
+    const saved: Sale = { date, quantity, price, fxToPln, ratesToPln: { ...(usd ? { USD: usd } : {}), ...(eur ? { EUR: eur } : {}) } }
+    const put = <T,>(items: T[], item: T) => editing === null ? [...items, item] : items.map((other, i) => i === editing ? item : other)
+    if (side === 'purchase') store(put(purchases, saved), sales)
+    else store(purchases, put(sales, saved))
   }
 
-  const edit = (index: number) => {
-    const item = purchases[index]
+  const edit = (of: Side, index: number) => {
+    const item = of === 'purchase' ? purchases[index] : sales[index]
+    setSide(of)
     setEditing(index)
     setDate(item.date ?? '')
     setQuantityText(String(item.quantity))
@@ -101,30 +119,44 @@ export default function PurchaseEditor({ entry, quote, fxRates, onClose }: Purch
     </label>
   )
 
+  const row = (of: Side, item: Purchase, i: number) => {
+    const change = of === 'purchase' && isUsableQuote(quote) ? (quote.price / item.price - 1) * 100 : undefined
+    const label = `${WORDS[of].accusative} ${i + 1}`
+    return (
+      <li key={`${of}-${i}`} className={clsx('flex items-center gap-2 border-b border-line py-1.5', side === of && editing === i && 'font-medium')}>
+        <span className={clsx('w-[84px] shrink-0', !item.date && 'text-warn')}>{item.date ? formatDay(item.date) : 'Bez daty'}</span>
+        <span className="num min-w-0 flex-1">{of === 'sale' && 'Sprzedaż '}{formatQuantity(item.quantity)} × {formatPrice(item.price)}</span>
+        {change !== undefined && <span title={`Zmiana ceny w ${currency}, bez kursu waluty`} className={clsx('num', change >= 0 ? 'text-up' : 'text-down')}>{formatPercent(change, 1)}</span>}
+        <button type="button" onClick={() => edit(of, i)} aria-label={`Edytuj ${label}`} className="px-1 text-muted hover:text-accent">✎</button>
+        <button type="button" onClick={() => of === 'purchase' ? store(without(purchases, i), sales) : store(purchases, without(sales, i))} aria-label={`Usuń ${label}`} className="px-1 text-muted hover:text-down">✕</button>
+      </li>
+    )
+  }
+
   return (
     <form noValidate onSubmit={event => { event.preventDefault(); save() }} className="flex flex-col gap-3 border-t border-line bg-hover p-4">
-      <div className="font-medium">Zakupy — {entry.name}</div>
+      <div className="font-medium">Transakcje — {entry.name}</div>
       {purchases.length > 0 && (
-        <ul aria-label="Zapisane zakupy" className="flex flex-col text-xs">
-          {purchases.map((item, i) => {
-            const change = isUsableQuote(quote) ? (quote.price / item.price - 1) * 100 : undefined
-            return (
-              <li key={i} className={clsx('flex items-center gap-2 border-b border-line py-1.5', editing === i && 'font-medium')}>
-                <span className={clsx('w-[84px] shrink-0', !item.date && 'text-warn')}>{item.date ? formatDay(item.date) : 'Bez daty'}</span>
-                <span className="num min-w-0 flex-1">{item.quantity.toLocaleString('pl-PL', { maximumFractionDigits: 8 })} × {formatPrice(item.price)}</span>
-                {change !== undefined && <span title={`Zmiana ceny w ${currency}, bez kursu waluty`} className={clsx('num', change >= 0 ? 'text-up' : 'text-down')}>{change >= 0 ? '+' : '−'}{Math.abs(change).toFixed(1)}%</span>}
-                <button type="button" onClick={() => edit(i)} aria-label={`Edytuj zakup ${i + 1}`} className="px-1 text-muted hover:text-accent">✎</button>
-                <button type="button" onClick={() => store(purchases.filter((_, other) => other !== i))} aria-label={`Usuń zakup ${i + 1}`} className="px-1 text-muted hover:text-down">✕</button>
-              </li>
-            )
-          })}
+        <ul aria-label="Zapisane transakcje" className="flex flex-col text-xs">
+          {purchases.map((item, i) => row('purchase', item, i))}
+          {sales.map((item, i) => row('sale', item, i))}
         </ul>
+      )}
+      {(held > 0 || side === 'sale') && (
+        <div role="group" aria-label="Rodzaj transakcji" className="flex items-center gap-1">
+          {(['purchase', 'sale'] as const).map(id => (
+            <button key={id} type="button" aria-pressed={side === id} onClick={() => { reset(); setSide(id) }} className={clsx('chip', side === id && 'chip-on')}>{id === 'purchase' ? 'Kupno' : 'Sprzedaż'}</button>
+          ))}
+          {side === 'sale' && editing === null && held > 0 && (
+            <button type="button" onClick={() => { setQuantityText(String(held)); setError(null) }} className="ml-auto text-xs text-accent hover:underline">Wszystkie: {formatQuantity(held)}</button>
+          )}
+        </div>
       )}
       <div className="flex gap-3">
         <label className="min-w-0 flex-1 text-xs text-muted">
-          <span className="mb-1 block">Data zakupu</span>
+          <span className="mb-1 block">Data {words.genitive}</span>
           <input
-            type="date" aria-label="Data zakupu" min={FIRST_DAY} max={today} className="field" value={date}
+            type="date" aria-label={`Data ${words.genitive}`} min={FIRST_DAY} max={today} className="field" value={date}
             onChange={event => { setDate(event.target.value); setFxText(undefined); setError(null) }}
           />
         </label>
@@ -132,18 +164,19 @@ export default function PurchaseEditor({ entry, quote, fxRates, onClose }: Purch
       </div>
       <div className="flex gap-3">
         {field(`Cena za sztukę${currency ? ` (${currency})` : ''}`, shownPrice, setPriceText)}
-        {currency !== 'PLN' && field(`Kurs ${currency ?? 'waluty'}/PLN`, shownFx, setFxText, 'Kurs zakupu do PLN')}
+        {currency !== 'PLN' && field(`Kurs ${currency ?? 'waluty'}/PLN`, shownFx, setFxText, `Kurs ${words.genitive} do PLN`)}
       </div>
       <p className="text-xs text-muted">
         {isLoading ? 'Szukam ceny z tego dnia…'
-          : past && closes && marketPrice === undefined && priceText === undefined ? 'Brak ceny z tego dnia. Wpisz ją z potwierdzenia zakupu.'
-            : 'Podpowiadam cenę i kurs z dnia zakupu. Możesz wpisać własne.'}
+          : past && closes && marketPrice === undefined && priceText === undefined ? `Brak ceny z tego dnia. Wpisz ją z potwierdzenia ${words.genitive}.`
+            : `Podpowiadam cenę i kurs z dnia ${words.genitive}. Możesz wpisać własne.`}
         {past && ' Ceny uwzględniają późniejsze podziały akcji.'}
+        {side === 'sale' && ' Najpierw sprzedają się sztuki kupione najwcześniej (FIFO).'}
       </p>
       {currency && !isQuoteCurrency(currency) && <p className="text-xs text-warn">Wycena w walucie {currency} jest niedostępna.</p>}
       {error && <p role="alert" className="text-xs text-down">{error}</p>}
       <div className="flex gap-2">
-        <button type="submit" className="btn-primary flex-1">{editing === null ? 'Dodaj zakup' : 'Zapisz zmiany'}</button>
+        <button type="submit" className="btn-primary flex-1">{editing === null ? `Dodaj ${words.accusative}` : 'Zapisz zmiany'}</button>
         {editing !== null && <button type="button" onClick={reset} className="btn">Anuluj</button>}
         <button type="button" onClick={onClose} className="btn">Zamknij</button>
       </div>

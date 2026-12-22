@@ -1,3 +1,4 @@
+import { formatPercent } from '@/lib/utils/formatters'
 import type { AssetPrice, OHLCBar, NewsItem, EconomicEvent, MarketSummary } from '@/types'
 
 function seededRandom(seed: number): () => number {
@@ -153,12 +154,12 @@ export function getMockAISummary(prices: AssetPrice[] = getMockPrices()): Market
     sentiment,
     sentimentScore,
     summary: usable.length
-      ? `Podsumowanie wyliczone regułami z dostępnych notowań, bez modelu AI. Średnia dzienna zmiana obserwowanych aktywów wynosi ${averageChange >= 0 ? '+' : ''}${averageChange.toFixed(2)}%.`
+      ? `Podsumowanie wyliczone regułami z dostępnych notowań, bez modelu AI. Średnia dzienna zmiana obserwowanych aktywów wynosi ${formatPercent(averageChange)}.`
       : 'Brak aktualnych notowań. Podsumowanie nie zawiera prognozy rynku.',
     keyPoints: [
-      btc ? `Bitcoin: ${format(btc.price)} USD (${btc.changePercent24h >= 0 ? '+' : ''}${btc.changePercent24h.toFixed(2)}%)` : 'Bitcoin: brak aktualnego notowania',
-      strongest ? `Najlepszy wynik: ${strongest.symbol} ${strongest.changePercent24h >= 0 ? '+' : ''}${strongest.changePercent24h.toFixed(2)}%` : 'Brak danych o zmianach',
-      weakest ? `Najgorszy wynik: ${weakest.symbol} ${weakest.changePercent24h >= 0 ? '+' : ''}${weakest.changePercent24h.toFixed(2)}%` : 'Brak danych o zmianach',
+      btc ? `Bitcoin: ${format(btc.price)} USD (${formatPercent(btc.changePercent24h)})` : 'Bitcoin: brak aktualnego notowania',
+      strongest ? `Najlepszy wynik: ${strongest.symbol} ${formatPercent(strongest.changePercent24h)}` : 'Brak danych o zmianach',
+      weakest ? `Najgorszy wynik: ${weakest.symbol} ${formatPercent(weakest.changePercent24h)}` : 'Brak danych o zmianach',
       'Podsumowanie nie stanowi rekomendacji inwestycyjnej.',
     ],
     sectors: [],
