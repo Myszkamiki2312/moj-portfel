@@ -1,7 +1,7 @@
 import type { AssetDetails, EarningsEvent, FinancialPeriod, MarketMover, MarketMovers, SymbolMatch } from '@/types'
 import { candidatesFor, scannerRows, type ScanRow } from './tradingview'
 
-type CompanyData = Omit<AssetDetails, 'related' | 'news'>
+type CompanyData = Omit<AssetDetails, 'related'>
 export type MarketCountry = 'pl' | 'us'
 
 const MARKETS = {

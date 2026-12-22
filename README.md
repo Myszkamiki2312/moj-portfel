@@ -520,6 +520,7 @@ bloomberg-dashboard/
     │       ├── details/      # GET /api/details?symbol=PKN.WA&type=stock
     │       ├── about/        # GET /api/about?symbol=PKN.WA&type=stock
     │       ├── closes/       # GET /api/closes?symbol=AAPL&type=stock&year=2024
+    │       ├── asset-news/   # GET /api/asset-news?symbol=LPP.WA&type=stock
     │       ├── movers/       # GET /api/movers?market=pl
     │       ├── earnings/     # GET /api/earnings?market=pl
     │       ├── news/         # GET /api/news — RSS + fallback mock

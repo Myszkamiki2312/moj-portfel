@@ -4,11 +4,12 @@ import useSWR from 'swr'
 import type { NewsItem } from '@/types'
 import Card from '@/components/ui/Card'
 import Chips from '@/components/ui/Chips'
-import { useAssetDetails } from '@/lib/hooks/useAssetDetails'
+import { useAssetNews } from '@/lib/hooks/useAssetNews'
 import { useSelectedAsset } from '@/lib/hooks/useSelectedAsset'
 import { fetcher } from '@/lib/utils/fetcher'
 import { formatRelativeTime } from '@/lib/utils/formatters'
-import { nameKeyword, newsMatchesAsset } from '@/lib/utils/newsMatch'
+import { plainName } from '@/lib/utils/companyName'
+import { mergeNews, nameKeyword, newsMatchesAsset } from '@/lib/utils/newsMatch'
 import { useStore } from '@/lib/store/useStore'
 import { SkeletonNewsItem } from '@/components/ui/Skeleton'
 
@@ -22,14 +23,15 @@ export default function NewsPanel() {
 
   const watchlist = useStore(state => state.watchlist)
   const asset = useSelectedAsset()
-  const { data: details } = useAssetDetails(asset.symbol, asset.type)
   const [filter, setFilter] = useState<'all' | 'watched' | 'asset'>('all')
   const [limit, setLimit] = useState(PAGE_SIZE)
 
+  const followed = filter === 'all' ? [] : filter === 'asset' ? [asset] : watchlist
+  const { data: followedNews = [], isLoading: followedLoading, error: followedError } = useAssetNews(followed)
   const visible = filter === 'all' ? news
-    : filter === 'watched' ? news.filter(item => watchlist.some(entry => newsMatchesAsset(item, entry)))
-      : [...new Map([...(details?.news ?? []), ...news.filter(item => newsMatchesAsset(item, asset))].map(item => [item.title, item])).values()]
-        .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))
+    : mergeNews(news.filter(item => followed.some(entry => newsMatchesAsset(item, entry))), ...followedNews)
+  const loading = filter === 'all' ? isLoading : followedLoading
+  const failed = filter === 'all' ? error : followedError
   const options = [
     { id: 'all', label: 'Wszystkie' }, { id: 'asset', label: nameKeyword(asset.name) }, { id: 'watched', label: 'Obserwowane' },
   ] as const
@@ -41,9 +43,9 @@ export default function NewsPanel() {
       badgeColor="amber"
       action={<Chips label="Filtr wiadomości" options={options} value={filter} onChange={id => { setFilter(id); setLimit(PAGE_SIZE) }} />}
     >
-      {isLoading && !news.length ? (
+      {loading && !visible.length ? (
         Array.from({ length: 5 }, (_, i) => <SkeletonNewsItem key={i} />)
-      ) : error && !news.length ? (
+      ) : failed && !visible.length ? (
         <p className="p-4 text-down">Nie udało się pobrać wiadomości.</p>
       ) : (
         <>
@@ -51,7 +53,7 @@ export default function NewsPanel() {
             {visible.slice(0, limit).map(item => <NewsEntry key={item.id} item={item} />)}
           </ul>
           {!visible.length && (
-            <p className="p-4 text-muted">{filter === 'all' ? 'Brak dostępnych wiadomości.' : filter === 'asset' ? `Brak wiadomości o: ${asset.name}.` : 'Brak wiadomości o obserwowanych aktywach.'}</p>
+            <p className="p-4 text-muted">{filter === 'all' ? 'Brak dostępnych wiadomości.' : filter === 'asset' ? `Brak wiadomości dla ${asset.symbol} z ostatniego roku.` : 'Brak wiadomości o obserwowanych aktywach.'}</p>
           )}
           {visible.length > limit && (
             <div className="border-t border-line p-3 text-center">
@@ -60,6 +62,11 @@ export default function NewsPanel() {
           )}
         </>
       )}
+      {filter === 'asset' && (
+        <p className="border-t border-line px-4 py-3 text-xs">
+          <a href={`https://news.google.com/search?q=${encodeURIComponent(plainName(asset.name) || asset.symbol)}&hl=pl&gl=PL&ceid=PL:pl`} target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">Szukaj więcej w Google News ↗</a>
+        </p>
+      )}
     </Card>
   )
 }
@@ -67,8 +74,8 @@ export default function NewsPanel() {
 function NewsEntry({ item }: { item: NewsItem }) {
   const content = (
     <>
-      <span className="text-xs text-muted">{item.source} · {formatRelativeTime(item.publishedAt)}</span>
-      <span className="mt-1 block font-medium leading-snug group-hover:text-accent">{item.title}</span>
+      <span className="text-xs text-muted">{item.source} · {formatRelativeTime(item.publishedAt)}{item.language === 'en' && ' · po angielsku'}</span>
+      <span lang={item.language} className="mt-1 block font-medium leading-snug group-hover:text-accent">{item.title}</span>
       {item.summary && <span className="mt-1 line-clamp-1 text-xs text-muted">{item.summary}</span>}
     </>
   )

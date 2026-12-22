@@ -58,6 +58,34 @@ const STOCK_SUFFIX_EXCHANGES: Record<string, string[]> = {
   BR: ['EURONEXT'],
   LS: ['EURONEXT'],
   SW: ['SIX'],
+  IR: ['EURONEXT'],
+  VI: ['VIE'],
+  PR: ['PSECZ'],
+  BD: ['BET'],
+  ST: ['OMXSTO'],
+  CO: ['OMXCOP'],
+  HE: ['OMXHEX'],
+  OL: ['OSL'],
+  TO: ['TSX'],
+  MX: ['BMV'],
+  SA: ['BMFBOVESPA'],
+  T: ['TSE'],
+  HK: ['HKEX'],
+  KS: ['KRX'],
+  KQ: ['KRX'],
+  TW: ['TWSE'],
+  SS: ['SSE'],
+  SZ: ['SZSE'],
+  NS: ['NSE'],
+  BO: ['BSE'],
+  SI: ['SGX'],
+  AX: ['ASX'],
+}
+
+/** Share classes are BRK-B on Yahoo, BRK.B on TradingView, and VOLV_B on Nordic exchanges. Hong Kong drops leading zeros. */
+function exchangeName(base: string, exchange: string): string {
+  if (exchange === 'HKEX') return base.replace(/^0+/, '')
+  return base.replace('-', exchange.startsWith('OMX') ? '_' : '.')
 }
 
 const INDEX_TICKERS = [
@@ -191,11 +219,10 @@ export function candidatesFor(symbol: string, type: 'stock' | 'crypto'): string[
     const base = normalized.slice(0, dot)
     const suffix = normalized.slice(dot + 1)
     const exchanges = STOCK_SUFFIX_EXCHANGES[suffix]
-    if (exchanges) return exchanges.map(exchange => `${exchange}:${base}`)
+    if (exchanges) return exchanges.map(exchange => `${exchange}:${exchangeName(base, exchange)}`)
   }
 
-  // Share classes: Yahoo writes BRK-B, TradingView BRK.B.
-  const american = normalized.replace('-', '.')
+  const american = exchangeName(normalized, 'NYSE')
   return [
     `NASDAQ:${american}`,
     `NYSE:${american}`,

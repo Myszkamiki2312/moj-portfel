@@ -65,7 +65,7 @@ export function formatRelativeTime(dateStr: string): string {
   if (diffMin < 1) return 'przed chwilą'
   if (diffMin < 60) return `${diffMin} min temu`
   if (diffHrs < 24) return `${diffHrs} godz. temu`
-  return `${diffDays} dni temu`
+  return diffDays === 1 ? '1 dzień temu' : `${diffDays} dni temu`
 }
 
 /** Today's date where the user is, as 'YYYY-MM-DD'. */

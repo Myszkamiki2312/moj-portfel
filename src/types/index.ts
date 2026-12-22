@@ -38,6 +38,8 @@ export interface NewsItem {
   source: string
   publishedAt: string
   category?: string
+  /** Set when the headline is not in Polish. */
+  language?: 'en'
 }
 
 export interface PriceAlert {
@@ -186,7 +188,6 @@ export interface AssetDetails {
   annual: FinancialPeriod[]
   quarterly: FinancialPeriod[]
   related: string[]
-  news: NewsItem[]
 }
 
 export interface MarketIndex {

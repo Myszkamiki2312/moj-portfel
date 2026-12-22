@@ -26,3 +26,9 @@ export function newsMatchesAsset(item: NewsItem, { symbol, name }: Pick<Watchlis
   const stem = word.length >= 5 ? word.replace(/[aeiouy]$/i, '') : word
   return new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(stem)}`, 'iu').test(text)
 }
+
+/** Several lists as one, newest first, without repeated headlines. */
+export function mergeNews(...lists: NewsItem[][]): NewsItem[] {
+  const byTitle = new Map(lists.flat().map(item => [item.title.trim().toLowerCase(), item]))
+  return [...byTitle.values()].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))
+}

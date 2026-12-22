@@ -55,6 +55,7 @@ export async function assetNews(symbol: string, type: 'stock' | 'crypto'): Promi
       source: item.publisher ?? 'Yahoo Finance',
       url: item.link,
       publishedAt: new Date(item.providerPublishTime * 1000).toISOString(),
+      language: 'en' as const,
     }]
   })
 }
