@@ -46,15 +46,27 @@ export async function getPrices(symbols: { symbol: string; type: 'stock' | 'cryp
   })
 }
 
+// Coins whose `<symbol>-USD` Yahoo ticker is the same asset. Others are not:
+// TON-USD and ARB-USD, for example, are unrelated tokens.
+const YAHOO_COINS = new Set([
+  'BTC', 'ETH', 'SOL', 'XRP', 'BNB', 'ADA', 'AVAX', 'DOT', 'LINK', 'DOGE', 'SHIB',
+  'TRX', 'LTC', 'BCH', 'ATOM', 'NEAR', 'OP', 'FIL', 'ICP', 'HBAR',
+])
+
 export async function getOHLC(symbol: string, type: 'stock' | 'crypto', days = 90): Promise<OHLCBar[]> {
   if (DEMO_MODE) return getMockOHLC(symbol, days)
 
   try {
     if (type === 'crypto') {
-      // Unknown crypto (not in COIN_IDS) → skip stock APIs, go straight to mock
       if (!getCoinId(symbol)) return getMockOHLC(symbol, days)
-      const data = await fetchCryptoOHLC(symbol, Math.min(days, 365), 'day')
+      const data = await fetchCryptoOHLC(symbol, Math.min(days, 365), 'day').catch(() => [])
       if (data.length > 0) return data
+
+      // CoinGecko rate-limits keyless clients.
+      if (YAHOO_COINS.has(symbol)) {
+        const yahooData = await fetchYahooOHLC(`${symbol}-USD`, days)
+        if (yahooData.length > 0) return yahooData
+      }
     } else {
       const data = await fetchStockOHLC(symbol, days).catch(() => [])
       if (data.length > 0) return data

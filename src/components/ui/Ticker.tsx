@@ -12,7 +12,7 @@ export default function Ticker() {
   const { data, error, isLoading } = useSWR<AssetPrice[], WatchlistPricesError>(
     watchlistPricesKey(watchlist),
     fetchWatchlistPrices,
-    { refreshInterval: 30000, revalidateOnFocus: false }
+    { refreshInterval: 30000, revalidateOnFocus: false, keepPreviousData: true }
   )
   const prices = displayWatchlistPrices(data, error)
   const pricesWarning = watchlistPricesWarning(error)

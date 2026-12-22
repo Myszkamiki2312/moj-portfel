@@ -1,4 +1,5 @@
 import type { AssetPrice, OHLCBar } from '@/types'
+import { fetchFresh } from '@/lib/utils/fetchFresh'
 
 const BASE = 'https://query1.finance.yahoo.com'
 
@@ -22,9 +23,8 @@ interface YahooChart {
 }
 
 export async function fetchYahooChartRaw(ticker: string, params: string): Promise<YahooChart | null> {
-  const res = await fetch(`${BASE}/v8/finance/chart/${encodeURIComponent(ticker)}?${params}`, {
+  const res = await fetchFresh(`${BASE}/v8/finance/chart/${encodeURIComponent(ticker)}?${params}`, 60, {
     headers: { 'User-Agent': 'Mozilla/5.0' },
-    next: { revalidate: 60 },
     signal: AbortSignal.timeout(6000),
   })
   if (!res.ok) return null
@@ -123,7 +123,7 @@ export async function fetchYahooOHLC(symbol: string, days = 90): Promise<OHLCBar
     const timestamps: number[] = result.timestamp ?? []
     const quote = result.indicators?.quote?.[0] ?? {}
 
-    return timestamps
+    const bars = timestamps
       .map((ts, i) => {
         // Guard against NaN/invalid timestamps from Yahoo Finance
         const ms = typeof ts === 'number' && isFinite(ts) ? ts * 1000 : NaN
@@ -141,6 +141,13 @@ export async function fetchYahooOHLC(symbol: string, days = 90): Promise<OHLCBar
         }
       })
       .filter((b): b is NonNullable<typeof b> => b !== null && b.open > 0 && b.high > 0 && b.low > 0 && b.close > 0)
+
+    // Yahoo's shortest daily range is a month. Count back from the last session,
+    // so a suspended listing still has a history.
+    const lastBar = bars[bars.length - 1]
+    if (!lastBar) return []
+    const firstDay = new Date(Date.parse(lastBar.time) - days * 86_400_000).toISOString().slice(0, 10)
+    return bars.filter(bar => bar.time >= firstDay)
   } catch {
     return []
   }

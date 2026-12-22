@@ -161,6 +161,16 @@ describe('getOHLC', () => {
     expect(bars).toEqual([bar('mock')])
   })
 
+  it('uses Yahoo history when CoinGecko is rate limited, but only for the same coin', async () => {
+    vi.mocked(fetchCryptoOHLC).mockRejectedValue(new Error('CoinGecko OHLC 429'))
+    vi.mocked(fetchYahooOHLC).mockResolvedValue([bar('2026-03-01')])
+
+    expect(await getOHLC('BTC', 'crypto', 365)).toEqual([bar('2026-03-01')])
+    expect(fetchYahooOHLC).toHaveBeenCalledWith('BTC-USD', 365)
+    expect(await getOHLC('TON', 'crypto')).toEqual([bar('mock')])
+    expect(fetchYahooOHLC).toHaveBeenCalledTimes(1)
+  })
+
   it('falls back to mock when CoinGecko OHLC returns an empty array', async () => {
     vi.mocked(fetchCryptoOHLC).mockResolvedValue([])
     const bars = await getOHLC('BTC', 'crypto')

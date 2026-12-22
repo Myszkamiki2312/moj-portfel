@@ -14,7 +14,8 @@ function downloadFile(name: string, content: string, type: string) {
 }
 
 function csvCell(value: unknown): string {
-  const text = String(value ?? '')
+  // Polish spreadsheets read "1.5" as text or a date.
+  const text = typeof value === 'number' ? String(value).replace('.', ',') : String(value ?? '')
   return `"${text.replaceAll('"', '""')}"`
 }
 

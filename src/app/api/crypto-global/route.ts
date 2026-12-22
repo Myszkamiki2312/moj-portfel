@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { fetchFresh } from '@/lib/utils/fetchFresh'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -12,9 +13,8 @@ interface CryptoGlobal {
 export async function GET() {
   try {
     const key = process.env.COINGECKO_API_KEY
-    const res = await fetch('https://api.coingecko.com/api/v3/global', {
+    const res = await fetchFresh('https://api.coingecko.com/api/v3/global', 300, {
       headers: key ? { 'x-cg-demo-api-key': key } : {},
-      next: { revalidate: 300 },
       signal: AbortSignal.timeout(8000),
     })
     if (!res.ok) throw new Error(`CoinGecko global ${res.status}`)

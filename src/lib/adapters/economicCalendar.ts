@@ -1,4 +1,5 @@
 import type { EconomicEvent } from '@/types'
+import { fetchFresh } from '@/lib/utils/fetchFresh'
 
 const CALENDAR_URL = 'https://economic-calendar.tradingview.com/events'
 const ENABLED = process.env.TRADINGVIEW_UNOFFICIAL_ENABLED !== 'false'
@@ -155,13 +156,12 @@ export async function fetchEconomicCalendar(days = 7): Promise<EconomicEvent[]> 
   url.searchParams.set('to', to.toISOString())
   url.searchParams.set('countries', COUNTRIES.join(','))
 
-  const response = await fetch(url, {
+  const response = await fetchFresh(url, 900, {
     headers: {
       Origin: 'https://www.tradingview.com',
       Referer: 'https://www.tradingview.com/economic-calendar/',
       'User-Agent': 'Mozilla/5.0 Bloomberg-Dashboard/1.0',
     },
-    next: { revalidate: 900 },
     signal: AbortSignal.timeout(9000),
   })
 

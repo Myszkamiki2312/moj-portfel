@@ -4,7 +4,10 @@ import { calculateRSI } from '@/lib/utils/rsi'
 import { GET as getCalendar } from './calendar/route'
 import { GET as getScreener } from './screener/route'
 
-vi.mock('@/lib/adapters', () => ({ getPrices: async () => [] }))
+vi.mock('@/lib/adapters', async importOriginal => ({
+  ...await importOriginal<typeof import('@/lib/adapters')>(),
+  getPrices: async () => [],
+}))
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -49,4 +52,20 @@ it('calculates the crypto screener RSI from daily closes', async () => {
 
   expect(btc.rsi).toBe(calculateRSI(dailyCloses))
   expect(btc.rsi).not.toBe(calculateRSI(candles.map(bar => bar[4])))
+})
+
+it('keeps real crypto history in the screener when CoinGecko is rate limited', async () => {
+  const closes = Array.from({ length: 30 }, (_, i) => 100 + i)
+  vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+    url.includes('/BTC-USD?') ? Response.json({ chart: { result: [{
+      meta: { regularMarketPrice: 129 },
+      timestamp: closes.map((_, i) => Date.UTC(2026, 9, 1 + i) / 1000),
+      indicators: { quote: [{ open: closes, high: closes, low: closes, close: closes, volume: closes }] },
+    }] } }) : new Response(null, { status: 429 })
+  ))
+
+  const rows = await (await getScreener()).json()
+  expect(rows.find((row: { symbol: string }) => row.symbol === 'BTC')).toMatchObject({
+    rsi: 100, source: expect.stringContaining('historia: Yahoo Finance'),
+  })
 })

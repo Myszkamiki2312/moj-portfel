@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getMockNews } from '@/lib/adapters/mock'
 import type { NewsItem } from '@/types'
+import { fetchFresh } from '@/lib/utils/fetchFresh'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -61,10 +62,9 @@ function newestFirst(a: NewsItem, b: NewsItem): number {
 }
 
 async function parseRSSFeed(feed: FeedConfig): Promise<NewsItem[]> {
-  const res = await fetch(feed.url, {
+  const res = await fetchFresh(feed.url, 300, {
     headers: { 'User-Agent': 'Mozilla/5.0 Bloomberg-Dashboard/1.0' },
     signal: AbortSignal.timeout(5000),
-    next: { revalidate: 300 },
   })
   if (!res.ok) throw new Error(`RSS ${res.status}`)
 

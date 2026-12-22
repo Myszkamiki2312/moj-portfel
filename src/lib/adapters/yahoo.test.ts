@@ -164,4 +164,16 @@ describe('fetchYahooOHLC', () => {
     const calledUrl = mockFetch.mock.calls[0][0] as string
     expect(calledUrl).toContain('range=1y')
   })
+
+  it('trims the monthly minimum to the requested days', async () => {
+    const day = (date: string) => Date.parse(`${date}T14:30:00Z`) / 1000
+    const flat = [10, 10, 10]
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ chart: { result: [{
+      meta: { regularMarketPrice: 10 },
+      timestamp: [day('2026-11-23'), day('2026-12-15'), day('2026-12-22')],
+      indicators: { quote: [{ open: flat, high: flat, low: flat, close: flat, volume: flat }] },
+    }] } })))
+
+    expect((await fetchYahooOHLC('AAPL', 7)).map(bar => bar.time)).toEqual(['2026-12-15', '2026-12-22'])
+  })
 })

@@ -74,8 +74,10 @@ const BASE_PRICES: Record<string, number> = {
   XRP: 1.446,
 }
 
+/** Empty for symbols outside the demo set: a made-up chart would pass for a real one. */
 export function getMockOHLC(symbol: string, days = 90): OHLCBar[] {
-  const base = BASE_PRICES[symbol] ?? 100
+  const base = BASE_PRICES[symbol]
+  if (base === undefined) return []
   return generateOHLC(base, days, symbol.charCodeAt(0) * 17)
 }
 

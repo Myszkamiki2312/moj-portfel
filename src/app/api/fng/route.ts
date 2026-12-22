@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { fetchFresh } from '@/lib/utils/fetchFresh'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -13,8 +14,7 @@ const LABELS_PL: Record<string, string> = {
 
 export async function GET() {
   try {
-    const res = await fetch('https://api.alternative.me/fng/', {
-      next: { revalidate: 3600 },
+    const res = await fetchFresh('https://api.alternative.me/fng/', 3600, {
       signal: AbortSignal.timeout(6000),
     })
     if (!res.ok) throw new Error(`fng ${res.status}`)

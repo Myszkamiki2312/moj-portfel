@@ -15,7 +15,7 @@ export function useWatchlistQuotes(): QuoteLookup {
   const { data, error } = useSWR<AssetPrice[], WatchlistPricesError>(
     watchlistPricesKey(watchlist),
     fetchWatchlistPrices,
-    { revalidateOnFocus: false }
+    { revalidateOnFocus: false, keepPreviousData: true }
   )
 
   return useMemo(() => {

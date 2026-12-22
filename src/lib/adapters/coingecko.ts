@@ -1,4 +1,5 @@
 import type { AssetPrice, OHLCBar } from '@/types'
+import { fetchFresh } from '@/lib/utils/fetchFresh'
 
 const BASE = 'https://api.coingecko.com/api/v3'
 
@@ -51,9 +52,8 @@ export async function fetchCryptoPrices(symbols: string[]): Promise<AssetPrice[]
   if (!ids) return []
 
   const url = `${BASE}/simple/price?ids=${ids}&vs_currencies=usd&include_24hr_change=true&include_24hr_vol=true&include_market_cap=true`
-  const res = await fetch(url, {
+  const res = await fetchFresh(url, 30, {
     headers: headers(),
-    next: { revalidate: 30 },
     signal: AbortSignal.timeout(8000),
   })
 
@@ -105,9 +105,8 @@ export async function fetchCryptoOHLC(
   if (!id) throw new Error(`Unknown coin: ${symbol}`)
 
   const url = `${BASE}/coins/${id}/ohlc?vs_currency=usd&days=${days}`
-  const res = await fetch(url, {
+  const res = await fetchFresh(url, 300, {
     headers: headers(),
-    next: { revalidate: 300 },
     signal: AbortSignal.timeout(10000),
   })
 

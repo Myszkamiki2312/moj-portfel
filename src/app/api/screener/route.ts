@@ -1,8 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getMockOHLC, getMockPrices } from '@/lib/adapters/mock'
-import { getPrices } from '@/lib/adapters'
-import { fetchCryptoOHLC } from '@/lib/adapters/coingecko'
-import { fetchYahooOHLC } from '@/lib/adapters/yahoo'
+import { getOHLC, getPrices } from '@/lib/adapters'
 import { calculateRSI, getTrend, calculateVolatility } from '@/lib/utils/rsi'
 import type { DataQuality, OHLCBar, ScreenerItem } from '@/types'
 
@@ -36,20 +34,10 @@ function toCloseSeries(bars: OHLCBar[]): CloseSeries {
   }
 }
 
-async function getRealOHLC(symbol: string, type: 'crypto' | 'stock'): Promise<CloseSeries> {
-  if (DEMO_MODE) return toCloseSeries(getMockOHLC(symbol, 60))
-  if (type === 'crypto') {
-    try {
-      const bars = await fetchCryptoOHLC(symbol, 30, 'day')
-      if (bars.length >= 15) return toCloseSeries(bars)
-    } catch {}
-  } else {
-    try {
-      const bars = await fetchYahooOHLC(symbol, 90)
-      if (bars.length >= 15) return toCloseSeries(bars)
-    } catch {}
-  }
-  return toCloseSeries(getMockOHLC(symbol, 60))
+async function getCloseSeries(symbol: string, type: 'crypto' | 'stock'): Promise<CloseSeries> {
+  const bars = await getOHLC(symbol, type, type === 'crypto' ? 30 : 90)
+  // RSI(14) needs 15 closes.
+  return toCloseSeries(bars.length >= 15 ? bars : getMockOHLC(symbol, 60))
 }
 
 export async function GET() {
@@ -61,7 +49,7 @@ export async function GET() {
 
   // Fetch OHLCV in parallel — both crypto and stocks use real data
   const ohlcvResults = await Promise.allSettled(
-    SCREENER_SYMBOLS.map(({ symbol, type }) => getRealOHLC(symbol, type))
+    SCREENER_SYMBOLS.map(({ symbol, type }) => getCloseSeries(symbol, type))
   )
 
   const screener = SCREENER_SYMBOLS.map(({ symbol, type }, i) => {
@@ -88,7 +76,7 @@ export async function GET() {
       turnover: asset.turnover24h,
       rsi: calculateRSI(series.closes),
       trend: getTrend(series.closes),
-      volatility: calculateVolatility(series.closes),
+      volatility: calculateVolatility(series.closes, type === 'crypto' ? 365 : 252),
       type,
       quality,
       source: `Cena: ${asset.source ?? 'nieznane'} · historia: ${series.source}`,

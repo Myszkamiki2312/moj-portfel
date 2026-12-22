@@ -57,10 +57,8 @@ describe('getMockOHLC', () => {
     expect(btc.map(b => b.close)).not.toEqual(eth.map(b => b.close))
   })
 
-  it('falls back to a base price of 100 for an unknown symbol instead of crashing', () => {
-    const bars = getMockOHLC('NOT_A_REAL_SYMBOL', 5)
-    expect(bars).toHaveLength(6)
-    expect(bars.every(b => Number.isFinite(b.close) && b.close > 0)).toBe(true)
+  it('does not invent a history for an unknown symbol', () => {
+    expect(getMockOHLC('NOT_A_REAL_SYMBOL', 5)).toEqual([])
   })
 
   it('maintains OHLC invariants: high is the max and low is the min of the bar', () => {

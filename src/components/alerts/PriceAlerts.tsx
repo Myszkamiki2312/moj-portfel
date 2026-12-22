@@ -18,6 +18,7 @@ export default function PriceAlerts() {
   const [error, setError] = useState<string | null>(null)
   const { data: cachedQuotes, error: pricesError } = useSWR<AssetPrice[], WatchlistPricesError>(watchlistPricesKey(watchlist), fetchWatchlistPrices, {
     revalidateOnFocus: false,
+    keepPreviousData: true,
   })
   const quotes = displayWatchlistPrices(cachedQuotes, pricesError)
   const pricesWarning = watchlistPricesWarning(pricesError)

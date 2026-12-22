@@ -84,3 +84,15 @@ it('saves a GBX position with a manual historical rate and values it once the GB
     expect(container.textContent).toContain('+50.00%')
   })
 })
+
+it('keeps showing the other rows while a new symbol loads', async () => {
+  const aapl = { symbol: 'AAPL', name: 'Apple', type: 'stock' as const }
+  await observeWatchlist([aapl], [{ ...baseQuote, symbol: 'AAPL', price: 123, currency: 'PLN' }], async container => {
+    expect(container.textContent).toContain('123,00')
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})))
+    await act(async () => useStore.getState().addToWatchlist({ symbol: 'PKN', name: 'PKN', type: 'stock' }))
+
+    expect(container.textContent).toContain('123,00')
+    expect(container.textContent).toContain('PKN')
+  })
+})

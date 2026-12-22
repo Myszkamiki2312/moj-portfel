@@ -25,7 +25,7 @@ export function calculateSMA(prices: number[], period: number): number {
   return slice.reduce((a, b) => a + b, 0) / period
 }
 
-export function calculateVolatility(prices: number[]): number {
+export function calculateVolatility(prices: number[], tradingDaysPerYear = 252): number {
   if (prices.length < 2) return 0
   // Filter out zero/negative prices before log to avoid -Infinity returns
   const validPairs = prices.slice(1).reduce<number[]>((acc, p, i) => {
@@ -36,7 +36,7 @@ export function calculateVolatility(prices: number[]): number {
   if (validPairs.length === 0) return 0
   const mean = validPairs.reduce((a, b) => a + b, 0) / validPairs.length
   const variance = validPairs.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / validPairs.length
-  return Math.round(Math.sqrt(variance) * Math.sqrt(252) * 100 * 10) / 10
+  return Math.round(Math.sqrt(variance) * Math.sqrt(tradingDaysPerYear) * 100 * 10) / 10
 }
 
 export function getTrend(prices: number[]): 'bullish' | 'bearish' | 'neutral' {

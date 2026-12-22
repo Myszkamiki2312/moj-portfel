@@ -97,6 +97,8 @@ export default function Watchlist() {
     {
       refreshInterval: 30000,
       revalidateOnFocus: false,
+      // Adding or removing a symbol changes the key; keep the other rows meanwhile.
+      keepPreviousData: true,
     }
   )
   const prices = useMemo(() => displayWatchlistPrices(quotes, pricesError), [quotes, pricesError])
