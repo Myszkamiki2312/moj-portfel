@@ -70,6 +70,20 @@ describe('getPrices', () => {
     expect(await getPrices(symbols)).toEqual(delayed)
   })
 
+  it('asks Cboe for European shares during their session, but never for Warsaw', async () => {
+    vi.useFakeTimers({ now: new Date('2026-12-22T10:00:00Z') })
+    const delayed = ['SAP.DE', 'NESN.SW', 'VOLV-B.ST', 'PKN.WA'].map(symbol => price(symbol, { quality: 'delayed' }))
+    const symbols = delayed.map(({ symbol, type }) => ({ symbol, type }))
+    vi.mocked(fetchTradingViewPrices).mockResolvedValue(delayed)
+    vi.mocked(withYahooPrice).mockReset().mockImplementation(async quote => quote)
+    await getPrices(symbols)
+    expect(vi.mocked(withYahooPrice).mock.calls.map(call => call[1])).toEqual(['SAPd.XD', 'NESNz.XC', 'VOLV-B.ST'])
+    vi.setSystemTime(new Date('2026-12-22T08:10:00Z'))
+    await getPrices(symbols)
+    expect(withYahooPrice).toHaveBeenCalledTimes(3)
+    vi.useRealTimers()
+  })
+
   it('treats a tradingview rejection as no coverage and falls through', async () => {
     vi.mocked(fetchTradingViewPrices).mockRejectedValue(new Error('down'))
     vi.mocked(fetchStockQuote).mockResolvedValue(price('AAPL', { price: 150 }))

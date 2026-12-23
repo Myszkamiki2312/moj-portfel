@@ -9,15 +9,33 @@ import { fetchTradingViewPrices } from './tradingview'
 
 const DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === 'true'
 
-/** TradingView delays US stocks by 15 minutes, so take their price from Yahoo while it can still differ. */
-async function withLiveUsPrices(prices: AssetPrice[]): Promise<AssetPrice[]> {
-  const session = getNyseSession()
-  if (session !== 'open' && session !== 'after-hours') return prices
-  return Promise.all(prices.map(price =>
-    price.type === 'stock' && price.currency === 'USD' && price.quality === 'delayed' && !price.symbol.includes('.') && !marketInstrument(price.symbol)
-      ? withYahooPrice(price)
-      : price
-  ))
+// Cboe Europe trades shares of these exchanges in real time; Yahoo names them "SAPd.XD". Warsaw is left out: hardly anyone trades it there.
+const CBOE_SUFFIXES: Record<string, string> = {
+  DE: 'd.XD', PA: 'p.XD', AS: 'a.XD', MI: 'm.XD', MC: 'e.XD', BR: 'b.XD', LS: 'u.XD', VI: 'v.XD', IR: 'i.XD', OL: 'o.XD', SW: 'z.XC', L: 'l.XC',
+}
+// Yahoo itself is in real time for these exchanges.
+const LIVE_SUFFIXES = new Set(['ST', 'HE', 'CO'])
+
+/** Yahoo ticker with a real-time price, or null when there is none or the market is closed. */
+function liveTicker(symbol: string, now = new Date()): string | null {
+  const [base, suffix] = symbol.split('.')
+  if (!suffix) {
+    const session = getNyseSession(now)
+    return session === 'open' || session === 'after-hours' ? symbol : null
+  }
+  // Starts 20 minutes after the opening: until then the delayed quote still counts its change from the day before.
+  const time = now.toLocaleTimeString('en-GB', { timeZone: 'Europe/Warsaw' })
+  if ([0, 6].includes(now.getUTCDay()) || time < '09:20' || time > '17:50') return null
+  if (LIVE_SUFFIXES.has(suffix)) return symbol
+  return CBOE_SUFFIXES[suffix] ? base.replace('-', '') + CBOE_SUFFIXES[suffix] : null
+}
+
+/** TradingView delays most stock exchanges by 15 minutes, so take a newer price from Yahoo where it has one. */
+async function withLivePrices(prices: AssetPrice[]): Promise<AssetPrice[]> {
+  return Promise.all(prices.map(price => {
+    const ticker = price.type === 'stock' && price.quality === 'delayed' && !marketInstrument(price.symbol) ? liveTicker(price.symbol) : null
+    return ticker ? withYahooPrice(price, ticker) : price
+  }))
 }
 
 export async function getPrices(symbols: { symbol: string; type: 'stock' | 'crypto' }[]): Promise<AssetPrice[]> {
@@ -25,7 +43,7 @@ export async function getPrices(symbols: { symbol: string; type: 'stock' | 'cryp
 
   if (DEMO_MODE) return mockPrices.filter(p => symbols.some(s => s.symbol === p.symbol))
 
-  const tradingViewPrices = await fetchTradingViewPrices(symbols).then(withLiveUsPrices).catch(() => [])
+  const tradingViewPrices = await fetchTradingViewPrices(symbols).then(withLivePrices).catch(() => [])
   const tradingViewSymbols = new Set(tradingViewPrices.map(price => price.symbol))
   const missing = symbols.filter(item => !tradingViewSymbols.has(item.symbol))
 

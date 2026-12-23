@@ -194,6 +194,17 @@ describe('withYahooPrice', () => {
     expect(await withYahooPrice(delayed)).toMatchObject({ price: 99, quality: 'delayed' })
   })
 
+  it('counts the change of a price from another exchange from the home close', async () => {
+    const home = { ...delayed, price: 98, change24h: 2 }
+    answer(3)
+    const quote = await withYahooPrice(home, 'KOd.XD')
+    expect(quote).toMatchObject({ symbol: 'KO', price: 99, change24h: 3, quality: 'live', source: 'Cboe Europe (Yahoo Finance)' })
+    answer(16 * 60)
+    expect(await withYahooPrice(home, 'KOd.XD')).toBe(home)
+    answer(3, { regularMarketPrice: 50 })
+    expect(await withYahooPrice(home, 'KOd.XD')).toBe(home)
+  })
+
   it('keeps the quote when Yahoo has an older session, another currency or fails', async () => {
     answer(20 * 3600)
     expect(await withYahooPrice(delayed)).toBe(delayed)

@@ -82,21 +82,30 @@ const LIVE_SECONDS = 120
 // Longer than the after-hours session, shorter than the night: rejects the previous session's price.
 const SESSION_SECONDS = 5 * 3600
 
-/** Replaces a delayed US price with Yahoo's, which is seconds old. Keeps the quote when Yahoo has nothing newer. */
-export async function withYahooPrice(quote: AssetPrice): Promise<AssetPrice> {
-  const chart = await fetchYahooChartRaw(quote.symbol, 'interval=1d&range=2d', 0).catch(() => null)
+// An older price from another exchange is no better than the delayed one.
+const OTHER_EXCHANGE_SECONDS = 15 * 60
+
+/**
+ * Replaces a delayed price with a newer one from Yahoo, or keeps the quote.
+ * `ticker` may name the same share on another exchange; the daily change still counts from the home exchange's close.
+ */
+export async function withYahooPrice(quote: AssetPrice, ticker = quote.symbol): Promise<AssetPrice> {
+  const chart = await fetchYahooChartRaw(ticker, 'interval=1d&range=2d', 0).catch(() => null)
   const { regularMarketPrice: price, regularMarketTime: time, currency } = chart?.meta ?? {}
   if (!chart || !price || !time || currency !== quote.currency) return quote
+  const elsewhere = ticker !== quote.symbol
   const age = Date.now() / 1000 - time
-  if (age > SESSION_SECONDS) return quote
-  const previous = previousYahooClose(chart, price)
+  if (age > (elsewhere ? OTHER_EXCHANGE_SECONDS : SESSION_SECONDS)) return quote
+  // A big gap means that the ticker belongs to another company.
+  if (elsewhere && Math.abs(price / quote.price - 1) > 0.1) return quote
+  const previous = elsewhere ? quote.price - quote.change24h : previousYahooClose(chart, price)
   return {
     ...quote,
     price,
     change24h: price - previous,
     changePercent24h: previous > 0 ? (price / previous - 1) * 100 : 0,
     lastUpdated: new Date(time * 1000).toISOString(),
-    source: 'Yahoo Finance',
+    source: elsewhere ? 'Cboe Europe (Yahoo Finance)' : 'Yahoo Finance',
     quality: age <= LIVE_SECONDS ? 'live' : 'delayed',
   }
 }
