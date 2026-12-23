@@ -27,7 +27,7 @@ Prosty dashboard finansowy — Next.js 15, TypeScript, Tailwind CSS. Jasny i cie
 | **Portfel wielowalutowy** | Pozycje PLN/USD/EUR, historyczny kurs FX zakupu, wynik i P&L w wybranej walucie bazowej |
 | **Wyszukiwarka** | Akcje i ETF-y z całego świata, indeksy, waluty, surowce i krypto; każde aktywo ma własny link (`?symbol=PKN.WA&type=stock`) |
 | **Watchlista** | Obserwowane aktywa, własne nazwane listy, flash przy zmianie ceny |
-| **Portfel** | Zakupy i sprzedaże z datą, ilością i ceną (podpowiadaną z danego dnia), zysk z posiadanych i sprzedanych sztuk (FIFO, przed podatkiem i prowizjami), wykres wartości i kosztu, przypomnienie o kopii |
+| **Portfel** | Zakupy i sprzedaże z datą, ilością i ceną (podpowiadaną z danego dnia), zysk z posiadanych i sprzedanych sztuk (FIFO, po prowizjach, przed podatkiem), dywidendy brutto wyliczone z dat zakupów (dane Yahoo), wykres wartości i kosztu, przypomnienie o kopii |
 | **Sekcje na telefonie** | Dolny pasek: Rynek, Portfel, Wiadomości |
 | **Rynki** | Polska, USA, Europa, Azja, waluty, surowce i krypto; kliknięcie otwiera wykres |
 | **Dane spółki** | Opis z Wikipedii, kluczowe wskaźniki, wyniki kwartalne i roczne, podobne aktywa |

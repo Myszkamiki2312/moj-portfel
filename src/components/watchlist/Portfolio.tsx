@@ -3,11 +3,12 @@ import { useState } from 'react'
 import { clsx } from 'clsx'
 import Card from '@/components/ui/Card'
 import SymbolSearch from '@/components/ui/SymbolSearch'
+import { usePortfolioHoldings } from '@/lib/hooks/usePortfolioHoldings'
 import { marketInstrument } from '@/lib/markets'
 import { useStore } from '@/lib/store/useStore'
 import { isQuoteCurrency, PORTFOLIO_CURRENCIES, type FxRatesToPln } from '@/lib/utils/currency'
 import { formatCurrency, formatPercent } from '@/lib/utils/formatters'
-import { calculatePosition, entryPurchases, heldPurchases, isUsableQuote, realizedGain, type PositionMetrics } from '@/lib/utils/portfolio'
+import { calculatePosition, dividendIncome, entryPurchases, heldPurchases, isUsableQuote, realizedGain, type PositionMetrics } from '@/lib/utils/portfolio'
 import type { AssetPrice, MarketIndex, SymbolMatch, WatchlistEntry } from '@/types'
 import PortfolioDataTools from './PortfolioDataTools'
 import PortfolioHistory from './PortfolioHistory'
@@ -50,6 +51,9 @@ export default function Portfolio({ list, entries, quotes, fxRates, indices, loa
       realized: !entry.sales?.length ? 0 : isQuoteCurrency(quote?.currency) ? realizedGain(entry, quote.currency, baseCurrency, fxRates) : null,
     }
   })
+  const { holdings, fx } = usePortfolioHoldings(owned, quotes, fxRates)
+  const dividends = Object.fromEntries(holdings.map(holding => [holding.symbol, dividendIncome(holding, fx, baseCurrency, fxRates)]))
+  const dividendTotal = Object.values(dividends).flat().reduce((sum, item) => sum + item.amount, 0)
   // Totals wait for every price: a missing one would look like a loss.
   const complete = rows.every(row => (!row.held || row.position) && row.realized !== null)
   const positions = rows.map(row => row.position).filter((position): position is PositionMetrics => position !== null)
@@ -62,7 +66,7 @@ export default function Portfolio({ list, entries, quotes, fxRates, indices, loa
     .map(index => `${index.name}: ${index.source}`).join('\n')
   const edited = watchlist.find(entry => entry.symbol === editing)
   const editor = edited && (
-    <PurchaseEditor key={edited.symbol} entry={edited} quote={quotes[edited.symbol]} fxRates={fxRates} onClose={() => setEditing(null)} />
+    <PurchaseEditor key={edited.symbol} entry={edited} quote={quotes[edited.symbol]} fxRates={fxRates} dividends={dividends[edited.symbol]} onClose={() => setEditing(null)} />
   )
 
   const pick = ({ symbol, name, type }: SymbolMatch) => {
@@ -99,7 +103,8 @@ export default function Portfolio({ list, entries, quotes, fxRates, indices, loa
               <div className="flex justify-between gap-2"><dt className="text-muted">Zysk z posiadanych</dt><dd><Gain value={value - cost} percent={(value / cost - 1) * 100} currency={baseCurrency} className="font-medium" /></dd></div>
               <div className="flex justify-between gap-2"><dt className="text-muted">Koszt</dt><dd className="num">{formatCurrency(cost, baseCurrency)}</dd></div>
             </>}
-            {hasSales && <div className="flex justify-between gap-2" title="Przed podatkiem i prowizjami"><dt className="text-muted">Zysk ze sprzedaży</dt><dd><Gain value={realized} currency={baseCurrency} className="font-medium" /></dd></div>}
+            {hasSales && <div className="flex justify-between gap-2" title="Po prowizjach, przed podatkiem"><dt className="text-muted">Zysk ze sprzedaży</dt><dd><Gain value={realized} currency={baseCurrency} className="font-medium" /></dd></div>}
+            {dividendTotal > 0 && <div className="flex justify-between gap-2" title="Wyliczone z dat zakupów, przed podatkiem"><dt className="text-muted">Dywidendy brutto</dt><dd><Gain value={dividendTotal} currency={baseCurrency} className="font-medium" /></dd></div>}
           </dl>
           {positions.some(position => position.estimatedPurchaseFx) && (
             <p className="mt-2 text-xs text-warn" title="Otwórz zakup i uzupełnij jego datę">⚠ Zakupy bez kursu waluty z dnia zakupu są liczone po bieżącym</p>

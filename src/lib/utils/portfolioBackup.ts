@@ -28,6 +28,7 @@ function parsePurchases(value: unknown): Purchase[] {
     const date = typeof raw.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.date) && raw.date >= '1970-01-01'
       && new Date(`${raw.date}T00:00:00Z`).toJSON()?.startsWith(raw.date) ? raw.date : undefined
     const fxToPln = optionalPositiveNumber(raw.fxToPln)
+    const fee = optionalPositiveNumber(raw.fee)
     const rates = typeof raw.ratesToPln === 'object' && raw.ratesToPln !== null ? raw.ratesToPln as Record<string, unknown> : {}
     const USD = optionalPositiveNumber(rates.USD)
     const EUR = optionalPositiveNumber(rates.EUR)
@@ -36,6 +37,7 @@ function parsePurchases(value: unknown): Purchase[] {
       quantity,
       price,
       ...(fxToPln ? { fxToPln } : {}),
+      ...(fee ? { fee } : {}),
       ...(USD || EUR ? { ratesToPln: { ...(USD ? { USD } : {}), ...(EUR ? { EUR } : {}) } } : {}),
     }]
   })

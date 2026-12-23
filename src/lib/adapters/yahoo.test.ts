@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { fetchYahooQuote, fetchYahooOHLC, withYahooPrice } from './yahoo'
+import { fetchYahooCloses, fetchYahooQuote, fetchYahooOHLC, withYahooPrice } from './yahoo'
 
 function jsonResponse(body: unknown, ok = true) {
   return { ok, json: async () => body } as Response
@@ -213,4 +213,16 @@ describe('withYahooPrice', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('down')))
     expect(await withYahooPrice(delayed)).toBe(delayed)
   })
+})
+
+it('attaches dividends to their trading day', async () => {
+  const day = Date.parse('2026-06-17T07:00:00Z') / 1000
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(chartResult({
+    meta: { regularMarketPrice: 2, exchangeTimezoneName: 'Europe/Warsaw' },
+    timestamp: [day - 86_400, day],
+    indicators: { quote: [{ open: [1, 2], high: [1, 2], low: [1, 2], close: [1, 2], volume: [1, 1] }] },
+    events: { dividends: { [day]: { amount: 8, date: day } } },
+  }))))
+  expect(await fetchYahooCloses('PKN.WA', 2026)).toEqual([{ time: '2026-06-16', close: 1 }, { time: '2026-06-17', close: 2, dividend: 8 }])
+  vi.unstubAllGlobals()
 })

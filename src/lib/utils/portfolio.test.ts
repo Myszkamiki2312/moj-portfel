@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AssetPrice, WatchlistEntry } from '@/types'
 import type { FxRatesToPln } from './currency'
-import { calculatePosition, closeOn, entryPurchases, portfolioHistory, transactionFields, matchSales, realizedGain } from './portfolio'
+import { calculatePosition, closeOn, dividendIncome, entryPurchases, portfolioHistory, transactionFields, matchSales, realizedGain } from './portfolio'
 
 const entry: WatchlistEntry = { symbol: 'AAPL', name: 'Apple', type: 'stock' }
 const quote = { symbol: 'AAPL', price: 150, currency: 'USD', quality: 'delayed' } as AssetPrice
@@ -99,5 +99,30 @@ describe('sales', () => {
       { time: '2026-01-06', value: 300, cost: 200, realized: 0 },
       { time: '2026-01-07', value: 0, cost: 0, realized: 120 },
     ])
+  })
+})
+
+describe('commissions and dividends', () => {
+  const rates = { PLN: 1 as const, USD: 4 }
+
+  it('adds commissions to the cost, takes them from sales and splits them by units', () => {
+    const purchases = [{ date: '2026-01-05', quantity: 10, price: 100, fee: 10 }]
+    const sales = [{ date: '2026-02-05', quantity: 4, price: 150, fee: 3 }]
+    const entry = { symbol: 'X', name: 'X', type: 'stock' as const, ...transactionFields(purchases, sales) }
+    expect(realizedGain(entry, 'PLN', 'PLN', rates)).toBeCloseTo(600 - 3 - 404)
+    expect(matchSales(purchases, sales)?.[1].purchase).toMatchObject({ quantity: 6, fee: 6 })
+  })
+
+  it('pays dividends only for units bought before the day and not sold earlier', () => {
+    const holding = {
+      currency: 'USD' as const,
+      purchases: [{ date: '2026-01-05', quantity: 10, price: 1 }, { date: '2026-01-07', quantity: 5, price: 1 }],
+      sales: [{ date: '2026-01-06', quantity: 2, price: 1 }, { date: '2026-01-07', quantity: 3, price: 1 }],
+      closes: [{ time: '2026-01-05', close: 1, dividend: 9 }, { time: '2026-01-07', close: 1, dividend: 0.5 }],
+    }
+    // Sold on the 6th: 2. Sold on the 7th keep the dividend; bought on the 7th do not get it.
+    expect(dividendIncome(holding, { USD: [{ time: '2026-01-07', close: 3 }] }, 'PLN', rates))
+      .toEqual([{ date: '2026-01-07', quantity: 8, perShare: 0.5, amount: 12 }])
+    expect(portfolioHistory([{ ...holding, currency: 'PLN', sales: [] }], {}, 'PLN', rates).map(point => point.realized)).toEqual([0, 5])
   })
 })

@@ -38,7 +38,7 @@ export default function PortfolioDataTools({ currencies }: { currencies: Record<
   }
 
   const exportCsv = () => {
-    const header = ['symbol', 'nazwa', 'typ', 'waluta_notowania', 'transakcja', 'data', 'ilosc', 'cena', 'kurs_do_PLN']
+    const header = ['symbol', 'nazwa', 'typ', 'waluta_notowania', 'transakcja', 'data', 'ilosc', 'cena', 'kurs_do_PLN', 'prowizja']
     const rows = watchlist.flatMap(entry => {
       const transactions = [
         ...entryPurchases(entry).map(item => ({ ...item, kind: 'kupno' })),
@@ -54,6 +54,7 @@ export default function PortfolioDataTools({ currencies }: { currencies: Record<
         item?.quantity ?? '',
         item?.price ?? '',
         item?.fxToPln ?? '',
+        item?.fee ?? '',
       ])
     })
     const csv = [header, ...rows].map(row => row.map(csvCell).join(';')).join('\n')

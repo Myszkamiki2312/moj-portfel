@@ -106,6 +106,8 @@ export interface Purchase {
   fxToPln?: number
   /** Rates that show the cost in other portfolio currencies. */
   ratesToPln?: { USD?: number; EUR?: number }
+  /** Commission for the whole transaction, in the quote currency. */
+  fee?: number
 }
 
 /** A sale has the fields of a purchase; its price is what was received per unit. */
@@ -114,6 +116,8 @@ export type Sale = Purchase & { date: string }
 export interface DailyClose {
   time: string
   close: number
+  /** Paid per share to those who bought before this day. */
+  dividend?: number
 }
 
 export interface AssetDescription {

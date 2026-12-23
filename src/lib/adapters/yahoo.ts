@@ -20,6 +20,7 @@ interface YahooChart {
     shortName?: string
   }
   timestamp?: number[]
+  events?: { dividends?: Record<string, { amount?: number; date?: number }> }
   indicators?: { quote?: Partial<Record<'open' | 'high' | 'low' | 'close' | 'volume', (number | null)[]>>[] }
 }
 
@@ -222,7 +223,16 @@ export async function fetchYahooRange(symbol: string, range: ChartRange): Promis
 export async function fetchYahooCloses(symbol: string, year: number): Promise<DailyClose[]> {
   const from = Date.UTC(year - 1, 11, 15) / 1000
   const to = Math.ceil(Date.now() / 86_400_000) * 86_400
-  const resolved = await resolveYahooTicker(symbol, `period1=${from}&period2=${to}&interval=1d`)
+  const resolved = await resolveYahooTicker(symbol, `period1=${from}&period2=${to}&interval=1d&events=div`)
   if (!resolved) return []
-  return mergeDays(toBars(resolved.result, false)).map(({ time, close }) => ({ time, close }))
+  const closes: DailyClose[] = mergeDays(toBars(resolved.result, false)).map(({ time, close }) => ({ time, close }))
+  const { events, meta } = resolved.result
+  const dayFormat = new Intl.DateTimeFormat('en-CA', { timeZone: meta?.exchangeTimezoneName ?? 'UTC' })
+  for (const { amount, date } of Object.values(events?.dividends ?? {})) {
+    if (!amount || !date || amount < 0) continue
+    const time = dayFormat.format(new Date(date * 1000))
+    const day = closes.find(item => item.time >= time)
+    if (day) day.dividend = (day.dividend ?? 0) + amount
+  }
+  return closes
 }

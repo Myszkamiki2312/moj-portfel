@@ -1,17 +1,15 @@
 'use client'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import useSWR from 'swr'
 import { clsx } from 'clsx'
 import type { IChartApi } from 'lightweight-charts'
 import Chips from '@/components/ui/Chips'
 import { chartTheme, themeColor } from '@/lib/chart/theme'
+import { usePortfolioHoldings } from '@/lib/hooks/usePortfolioHoldings'
 import { useTheme } from '@/lib/hooks/useTheme'
-import { closesUrl } from '@/lib/markets'
-import { isQuoteCurrency, type FxRatesToPln } from '@/lib/utils/currency'
-import { fetcher } from '@/lib/utils/fetcher'
+import type { FxRatesToPln } from '@/lib/utils/currency'
 import { formatCurrency, formatDay, localDay } from '@/lib/utils/formatters'
-import { entryPurchases, isUsableQuote, portfolioHistory, type PortfolioPoint } from '@/lib/utils/portfolio'
-import type { AssetPrice, DailyClose, PortfolioCurrency, WatchlistEntry } from '@/types'
+import { entryPurchases, portfolioHistory, type PortfolioPoint } from '@/lib/utils/portfolio'
+import type { AssetPrice, PortfolioCurrency, WatchlistEntry } from '@/types'
 
 const RANGES = [{ id: '1M', label: '1M' }, { id: '6M', label: '6M' }, { id: 'YTD', label: 'YTD' }, { id: '1R', label: '1R' }, { id: 'MAX', label: 'MAX' }] as const
 type RangeId = (typeof RANGES)[number]['id']
@@ -36,38 +34,9 @@ export default function PortfolioHistory({ entries, quotes, baseCurrency, fxRate
   const [theme] = useTheme()
   const chartRef = useRef<HTMLDivElement>(null)
 
-  const dated = entries.filter(entry => entryPurchases(entry).some(item => item.date))
   const undated = entries.filter(entry => entryPurchases(entry).some(item => !item.date))
-  const firstDay = dated.flatMap(entry => entryPurchases(entry).flatMap(item => item.date ?? [])).sort()[0]
-  const year = Number(firstDay?.slice(0, 4))
-  const { data, error } = useSWR<DailyClose[][]>(
-    firstDay ? [
-      ...['USDPLN=X', 'EURPLN=X', 'GBPPLN=X'].map(symbol => closesUrl(symbol, 'stock', year)),
-      ...dated.map(entry => closesUrl(entry.symbol, entry.type, year)),
-    ] : null,
-    (urls: string[]) => Promise.all(urls.map(url => fetcher(url))),
-    { revalidateOnFocus: false }
-  )
-
-  const history = useMemo(() => {
-    if (!data) return []
-    const today = localDay()
-    // Today comes from the live quotes, so the chart ends at the total shown above it.
-    const upToNow = (closes: DailyClose[], now: number | undefined) =>
-      now ? [...closes.filter(item => item.time < today), { time: today, close: now }] : closes
-    const [usd, eur, gbp, ...closes] = data
-    return portfolioHistory(
-      dated.flatMap((entry, i) => {
-        const quote = quotes[entry.symbol]
-        if (!isUsableQuote(quote) || !isQuoteCurrency(quote.currency)) return []
-        return [{ currency: quote.currency, purchases: entryPurchases(entry), sales: entry.sales, closes: upToNow(closes[i] ?? [], quote.price) }]
-      }),
-      { USD: upToNow(usd, fxRates.USD), EUR: upToNow(eur, fxRates.EUR), GBP: upToNow(gbp, fxRates.GBP) },
-      baseCurrency,
-      fxRates
-    )
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `dated` follows from `entries`
-  }, [data, entries, quotes, baseCurrency, fxRates])
+  const { holdings, fx, firstDay, loading, error } = usePortfolioHoldings(entries, quotes, fxRates)
+  const history = useMemo(() => portfolioHistory(holdings, fx, baseCurrency, fxRates), [holdings, fx, baseCurrency, fxRates])
   const points = useMemo(() => {
     const start = rangeStart(range, localDay())
     return history.filter(point => point.time >= start)
@@ -120,13 +89,13 @@ export default function PortfolioHistory({ entries, quotes, baseCurrency, fxRate
         <dl className="num mt-2 grid grid-cols-3 gap-2 text-xs">
           <div><dt className="flex items-center gap-1.5 text-muted"><span aria-hidden="true" className="h-0.5 w-3" style={{ background: 'rgb(var(--series-1))' }} />Wartość</dt><dd className="font-medium">{formatCurrency(shown.value, baseCurrency)}</dd></div>
           <div><dt className="flex items-center gap-1.5 text-muted"><span aria-hidden="true" className="w-3 border-t-2 border-dashed" style={{ borderColor: 'rgb(var(--series-2))' }} />Koszt</dt><dd className="font-medium">{formatCurrency(shown.cost, baseCurrency)}</dd></div>
-          <div title="Razem z zyskiem ze sprzedaży"><dt className="text-muted">Wynik</dt><dd className={clsx('font-medium', result >= 0 ? 'text-up' : 'text-down')}>{result >= 0 ? '+' : ''}{formatCurrency(result, baseCurrency)}</dd></div>
+          <div title="Razem z zyskiem ze sprzedaży i dywidendami"><dt className="text-muted">Wynik</dt><dd className={clsx('font-medium', result >= 0 ? 'text-up' : 'text-down')}>{result >= 0 ? '+' : ''}{formatCurrency(result, baseCurrency)}</dd></div>
         </dl>
         <div ref={chartRef} className="mt-2 h-[180px]" />
         <p className="mt-1 text-xs text-muted">{formatDay(first.time)} – {formatDay(shown.time)}</p>
       </> : (
         <p className="mt-2 text-xs text-muted">
-          {error ? 'Nie udało się pobrać historii cen.' : !data ? 'Wczytuję historię…'
+          {error ? 'Nie udało się pobrać historii cen.' : loading ? 'Wczytuję historię…'
             : history.length === 1 ? 'Wykres pojawi się od drugiego dnia po zakupie.' : 'Brak pełnej historii cen dla tego zakresu.'}
         </p>
       )}

@@ -7,7 +7,7 @@ import { useStore } from '@/lib/store/useStore'
 import { isQuoteCurrency, type FxRatesToPln } from '@/lib/utils/currency'
 import { fetcher } from '@/lib/utils/fetcher'
 import { formatDay, formatPercent, formatPrice, localDay } from '@/lib/utils/formatters'
-import { closeOn, entryPurchases, heldPurchases, isPositiveFinite, isUsableQuote, matchSales, transactionFields } from '@/lib/utils/portfolio'
+import { closeOn, entryPurchases, heldPurchases, isPositiveFinite, isUsableQuote, matchSales, transactionFields, type DividendIncome } from '@/lib/utils/portfolio'
 import type { AssetPrice, DailyClose, Purchase, Sale, WatchlistEntry } from '@/types'
 
 const FIRST_DAY = '1970-01-01'
@@ -17,17 +17,19 @@ const WORDS = {
   purchase: { genitive: 'zakupu', accusative: 'zakup' },
   sale: { genitive: 'sprzedaży', accusative: 'sprzedaż' },
 }
+const formatAmount = (value: number) => value.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
 const formatQuantity = (value: number) => value.toLocaleString('pl-PL', { maximumFractionDigits: 8 })
 
 interface PurchaseEditorProps {
   entry: WatchlistEntry
   quote?: AssetPrice
+  dividends?: DividendIncome[]
   fxRates: FxRatesToPln
   onClose: () => void
 }
 
 /** Lists the purchases and sales of one asset and adds, changes or removes them. */
-export default function PurchaseEditor({ entry, quote, fxRates, onClose }: PurchaseEditorProps) {
+export default function PurchaseEditor({ entry, quote, fxRates, dividends = [], onClose }: PurchaseEditorProps) {
   const { addToWatchlist, updateWatchlistEntry } = useStore()
   const purchases = entryPurchases(entry)
   const sales = entry.sales ?? []
@@ -41,6 +43,7 @@ export default function PurchaseEditor({ entry, quote, fxRates, onClose }: Purch
   // Undefined means "use the market value of that day".
   const [priceText, setPriceText] = useState<string>()
   const [fxText, setFxText] = useState<string>()
+  const [feeText, setFeeText] = useState('')
   const [error, setError] = useState<string | null>(null)
 
   const currency = quote?.currency
@@ -69,6 +72,7 @@ export default function PurchaseEditor({ entry, quote, fxRates, onClose }: Purch
     setEditing(null)
     setDate(today)
     setQuantityText('')
+    setFeeText('')
     setPriceText(undefined)
     setFxText(undefined)
     setError(null)
@@ -87,12 +91,14 @@ export default function PurchaseEditor({ entry, quote, fxRates, onClose }: Purch
   const save = () => {
     const quantity = parseFloat(quantityText)
     const price = parseFloat(shownPrice)
+    const fee = feeText === '' ? 0 : parseFloat(feeText)
     const fxToPln = currency === 'PLN' ? 1 : parseFloat(shownFx)
     if (!validDate) return setError(`Podaj datę ${words.genitive}, nie późniejszą niż dzisiaj.`)
     if (!isPositiveFinite(quantity)) return setError('Podaj dodatnią ilość.')
     if (!isPositiveFinite(price)) return setError(`Podaj dodatnią cenę ${words.genitive}.`)
     if (!isPositiveFinite(fxToPln)) return setError(`Podaj dodatni kurs ${words.genitive} do PLN.`)
-    const saved: Sale = { date, quantity, price, fxToPln, ratesToPln: { ...(usd ? { USD: usd } : {}), ...(eur ? { EUR: eur } : {}) } }
+    if (!(fee >= 0)) return setError('Prowizja nie może być ujemna.')
+    const saved: Sale = { date, quantity, price, fxToPln, ...(fee ? { fee } : {}), ratesToPln: { ...(usd ? { USD: usd } : {}), ...(eur ? { EUR: eur } : {}) } }
     const put = <T,>(items: T[], item: T) => editing === null ? [...items, item] : items.map((other, i) => i === editing ? item : other)
     if (side === 'purchase') store(put(purchases, saved), sales)
     else store(purchases, put(sales, saved))
@@ -105,6 +111,7 @@ export default function PurchaseEditor({ entry, quote, fxRates, onClose }: Purch
     setDate(item.date ?? '')
     setQuantityText(String(item.quantity))
     setPriceText(String(item.price))
+    setFeeText(item.fee?.toString() ?? '')
     setFxText(item.fxToPln?.toString())
     setError(null)
   }
@@ -125,7 +132,7 @@ export default function PurchaseEditor({ entry, quote, fxRates, onClose }: Purch
     return (
       <li key={`${of}-${i}`} className={clsx('flex items-center gap-2 border-b border-line py-1.5', side === of && editing === i && 'font-medium')}>
         <span className={clsx('w-[84px] shrink-0', !item.date && 'text-warn')}>{item.date ? formatDay(item.date) : 'Bez daty'}</span>
-        <span className="num min-w-0 flex-1">{of === 'sale' && 'Sprzedaż '}{formatQuantity(item.quantity)} × {formatPrice(item.price)}</span>
+        <span className="num min-w-0 flex-1">{of === 'sale' && 'Sprzedaż '}{formatQuantity(item.quantity)} × {formatPrice(item.price)}{item.fee ? <span className="text-muted"> · prowizja {formatAmount(item.fee)}</span> : null}</span>
         {change !== undefined && <span title={`Zmiana ceny w ${currency}, bez kursu waluty`} className={clsx('num', change >= 0 ? 'text-up' : 'text-down')}>{formatPercent(change, 1)}</span>}
         <button type="button" onClick={() => edit(of, i)} aria-label={`Edytuj ${label}`} className="px-1 text-muted hover:text-accent">✎</button>
         <button type="button" onClick={() => of === 'purchase' ? store(without(purchases, i), sales) : store(purchases, without(sales, i))} aria-label={`Usuń ${label}`} className="px-1 text-muted hover:text-down">✕</button>
@@ -140,6 +147,12 @@ export default function PurchaseEditor({ entry, quote, fxRates, onClose }: Purch
         <ul aria-label="Zapisane transakcje" className="flex flex-col text-xs">
           {purchases.map((item, i) => row('purchase', item, i))}
           {sales.map((item, i) => row('sale', item, i))}
+          {dividends.map(item => (
+            <li key={item.date} className="flex items-center gap-2 border-b border-line py-1.5" title="Dzień, od którego kupujący nie dostaje już dywidendy. Wypłata jest później.">
+              <span className="w-[84px] shrink-0">{formatDay(item.date)}</span>
+              <span className="num flex-1">Dywidenda {formatQuantity(item.quantity)} × {formatAmount(item.perShare)}</span>
+            </li>
+          ))}
         </ul>
       )}
       {(held > 0 || side === 'sale') && (
@@ -162,9 +175,10 @@ export default function PurchaseEditor({ entry, quote, fxRates, onClose }: Purch
         </label>
         {field('Ilość', quantityText, setQuantityText)}
       </div>
-      <div className="flex gap-3">
+      <div className="flex items-end gap-3">
         {field(`Cena za sztukę${currency ? ` (${currency})` : ''}`, shownPrice, setPriceText)}
         {currency !== 'PLN' && field(`Kurs ${currency ?? 'waluty'}/PLN`, shownFx, setFxText, `Kurs ${words.genitive} do PLN`)}
+        {field(`Prowizja${currency ? ` (${currency})` : ''}`, feeText, setFeeText, 'Prowizja')}
       </div>
       <p className="text-xs text-muted">
         {isLoading ? 'Szukam ceny z tego dnia…'

@@ -14,7 +14,7 @@ export interface PortfolioPoint {
   value: number
   /** What the units held on that day were bought for. */
   cost: number
-  /** Gain on units sold up to that day. */
+  /** Gain on units sold and dividends up to that day. */
   realized: number
 }
 
@@ -51,25 +51,38 @@ export function confirmRemoval(entry: WatchlistEntry): boolean {
   return !entryPurchases(entry).length || window.confirm(`Usunąć ${entry.name}? Znikną też zapisane zakupy i sprzedaże.`)
 }
 
+export interface DividendIncome {
+  date: string
+  quantity: number
+  perShare: number
+  /** In the portfolio currency at the rate of that day, before tax. */
+  amount: number
+}
+
 const byDate = (a: Purchase, b: Purchase) => (a.date ?? '').localeCompare(b.date ?? '')
+
+/** Some units of a transaction, with their share of its commission. */
+function part<T extends Purchase>(item: T, quantity: number): T {
+  return { ...item, quantity, ...(item.fee ? { fee: item.fee * quantity / item.quantity } : {}) }
+}
 
 /**
  * Splits purchases into sold and held units; the oldest are sold first. Undated purchases count as the oldest.
  * Null when more was sold than owned on the day of a sale.
  */
 export function matchSales(purchases: Purchase[], sales: Sale[] = []): Lot[] | null {
-  const open = [...purchases].sort(byDate).map(item => ({ ...item }))
+  const open = [...purchases].sort(byDate)
   const lots: Lot[] = []
   for (const sale of [...sales].sort(byDate)) {
     let left = sale.quantity
     // Fractions such as 0.1 + 0.2 do not add up exactly.
     const dust = sale.quantity * 1e-9
-    for (const item of open) {
+    for (const [i, item] of open.entries()) {
       if (left <= dust) break
       if ((item.date ?? '') > sale.date || item.quantity <= 0) continue
       const quantity = Math.min(item.quantity, left)
-      lots.push({ purchase: { ...item, quantity }, sale: { ...sale, quantity } })
-      item.quantity = item.quantity - quantity <= dust ? 0 : item.quantity - quantity
+      lots.push({ purchase: part(item, quantity), sale: part(sale, quantity) })
+      open[i] = part(item, item.quantity - quantity <= dust ? 0 : item.quantity - quantity)
       left -= quantity
     }
     if (left > dust) return null
@@ -99,9 +112,9 @@ export function transactionFields(purchases: Purchase[], sales: Sale[] = []): Pi
   }
 }
 
-/** Money of a purchase or a sale in the portfolio currency at the rates of its day; today's rates fill in for missing ones. */
+/** Money paid for a purchase, with its commission, in the portfolio currency at the rates of its day; today's rates fill in for missing ones. */
 export function purchaseCost(purchase: Purchase, currency: QuoteCurrency, base: PortfolioCurrency, rates: FxRatesToPln): number | null {
-  const amount = purchase.quantity * purchase.price
+  const amount = purchase.quantity * purchase.price + (purchase.fee ?? 0)
   if (currency === base) return amount
   return convertMoney(amount, currency, base, {
     ...rates,
@@ -109,6 +122,11 @@ export function purchaseCost(purchase: Purchase, currency: QuoteCurrency, base: 
     ...(purchase.fxToPln ? { [currency]: purchase.fxToPln } : {}),
     PLN: 1,
   })
+}
+
+/** Money received for a sale after its commission. */
+function saleProceeds(sale: Sale, currency: QuoteCurrency, base: PortfolioCurrency, rates: FxRatesToPln): number | null {
+  return purchaseCost({ ...sale, fee: -(sale.fee ?? 0) }, currency, base, rates)
 }
 
 function usesTodaysRate(purchase: Purchase, currency: QuoteCurrency, base: PortfolioCurrency): boolean {
@@ -121,7 +139,7 @@ export function realizedGain(entry: WatchlistEntry, currency: QuoteCurrency, bas
   let gain = 0
   for (const { purchase, sale } of matchSales(entryPurchases(entry), entry.sales) ?? []) {
     if (!sale) continue
-    const received = purchaseCost(sale, currency, base, rates)
+    const received = saleProceeds(sale, currency, base, rates)
     const paid = purchaseCost(purchase, currency, base, rates)
     if (received === null || paid === null) return null
     gain += received - paid
@@ -178,16 +196,34 @@ export interface PortfolioHolding {
   closes: DailyClose[]
 }
 
-/** Daily value, cost of what was held and gain on what was sold. Days on which any held asset has no known price or rate are left out. */
+/** Dividends of units bought before the day the share trades without them; undated purchases are ignored. */
+export function dividendIncome({ currency, purchases, sales, closes }: PortfolioHolding, fx: FxHistory, base: PortfolioCurrency, rates: FxRatesToPln): DividendIncome[] {
+  const lots = matchSales(purchases, sales) ?? []
+  return closes.flatMap(({ time, dividend }) => {
+    if (!dividend) return []
+    const quantity = lots
+      .filter(({ purchase, sale }) => purchase.date && purchase.date < time && (!sale || sale.date >= time))
+      .reduce((sum, lot) => sum + lot.purchase.quantity, 0)
+    if (!quantity) return []
+    const pounds = closeOn(fx.GBP, time) ?? rates.GBP
+    const amount = convertMoney(quantity * dividend, currency, base, {
+      PLN: 1, USD: closeOn(fx.USD, time) ?? rates.USD, EUR: closeOn(fx.EUR, time) ?? rates.EUR, GBP: pounds, GBX: pounds && pounds / 100,
+    })
+    return amount === null ? [] : [{ date: time, quantity, perShare: dividend, amount }]
+  })
+}
+
+/** Daily value, cost of what was held and gain on what was sold, with dividends. Days on which any held asset has no known price or rate are left out. */
 export function portfolioHistory(holdings: PortfolioHolding[], fx: FxHistory, base: PortfolioCurrency, rates: FxRatesToPln): PortfolioPoint[] {
   const held = holdings.map(({ currency, purchases, sales, closes }) => ({
     currency,
+    dividends: dividendIncome({ currency, purchases, sales, closes }, fx, base, rates),
     lots: (matchSales(purchases, sales) ?? []).flatMap(({ purchase, sale }) => purchase.date ? [{
       bought: purchase.date,
       sold: sale?.date,
       quantity: purchase.quantity,
       cost: purchaseCost(purchase, currency, base, rates),
-      received: sale ? purchaseCost(sale, currency, base, rates) : 0,
+      received: sale ? saleProceeds(sale, currency, base, rates) : 0,
     }] : []),
     closes,
     closeAt: closeCursor(closes),
@@ -212,6 +248,7 @@ export function portfolioHistory(holdings: PortfolioHolding[], fx: FxHistory, ba
       if (known.some(lot => lot.cost === null || lot.received === null)) return []
       const owned = known.filter(lot => !lot.sold || lot.sold > time)
       realized += known.reduce((sum, lot) => lot.sold && lot.sold <= time ? sum + lot.received! - lot.cost! : sum, 0)
+      realized += item.dividends.reduce((sum, paid) => paid.date <= time ? sum + paid.amount : sum, 0)
       if (!owned.length) continue
       const worth = close === undefined ? null
         : convertMoney(close * owned.reduce((sum, lot) => sum + lot.quantity, 0), item.currency, base, dayRates)
