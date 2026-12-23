@@ -160,7 +160,7 @@ describe('tradingview scan caching behavior', () => {
     )
     const symbols = [{ symbol: 'CACHE1', type: 'stock' as const }]
     const first = await fetchTradingViewPrices(symbols)
-    vi.setSystemTime(10_000)
+    vi.setSystemTime(9_000)
     expect(await fetchTradingViewPrices(symbols)).toEqual(first)
     expect(fetch).toHaveBeenCalledTimes(1)
   })
@@ -170,7 +170,7 @@ describe('tradingview scan caching behavior', () => {
       jsonResponse({ data: [scanRow('NASDAQ:CACHE2')] })
     )
     const first = await fetchTradingViewPrices([{ symbol: 'CACHE2', type: 'stock' }])
-    vi.setSystemTime(26_000) // past the 25s fresh window
+    vi.setSystemTime(26_000) // past the 10s fresh window
     const second = await fetchTradingViewPrices([{ symbol: 'CACHE2', type: 'stock' }])
     expect(new Date(second[0].lastUpdated).getTime() - new Date(first[0].lastUpdated).getTime()).toBe(26_000)
     expect(fetch).toHaveBeenCalledTimes(2)

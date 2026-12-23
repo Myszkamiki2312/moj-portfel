@@ -1,10 +1,10 @@
 import { polishName } from '@/lib/utils/companyName'
-import type { AssetPrice, MarketIndex } from '@/types'
+import type { AssetPrice, MarketIndex, DataQuality } from '@/types'
 import { marketInstrument } from '@/lib/markets'
 
 const SCANNER_URL = 'https://scanner.tradingview.com'
 const ENABLED = process.env.TRADINGVIEW_UNOFFICIAL_ENABLED !== 'false'
-const FRESH_CACHE_MS = 25_000
+const FRESH_CACHE_MS = 10_000
 const STALE_CACHE_MS = 5 * 60_000
 
 const COLUMNS = [
@@ -243,6 +243,11 @@ function sourceLabel(quote: ParsedQuote): string {
   return `TradingView Scanner — nieoficjalne (${mode})${quote.currency ? ` · ${quote.currency}` : ''}`
 }
 
+/** Crypto and currencies stream; exchanges report a mode such as "delayed_streaming_900". Quotes kept through an outage are not live. */
+function quality(quote: ParsedQuote): DataQuality {
+  return quote.updateMode === 'streaming' && Date.now() - Date.parse(quote.lastUpdated) < 60_000 ? 'live' : 'delayed'
+}
+
 function normalizedCurrency(currency: string): string {
   if (currency === 'GBp') return 'GBX'
   const normalized = currency.toUpperCase()
@@ -274,7 +279,7 @@ export async function fetchTradingViewPrices(
       currency: normalizedCurrency(quote.currency || instrument?.currency || ''),
       lastUpdated: quote.lastUpdated,
       source: sourceLabel(quote),
-      quality: 'delayed' as const,
+      quality: quality(quote),
     }]
   })
 }
@@ -294,7 +299,7 @@ export async function fetchTradingViewIndices(): Promise<MarketIndex[]> {
       pct: quote.changePercent,
       lastUpdated: quote.lastUpdated,
       source: sourceLabel(quote),
-      quality: 'delayed' as const,
+      quality: quality(quote),
     }]
   })
 }

@@ -36,7 +36,7 @@ export default function MarketStrip() {
   const { data: quotes, error } = useSWR<AssetPrice[]>(
     `/api/prices?symbols=${group.items.map(item => `${encodeURIComponent(item.symbol)}:${group.type}`).join(',')}`,
     fetcher,
-    { refreshInterval: 60_000, revalidateOnFocus: false }
+    { refreshInterval: 30_000, revalidateOnFocus: false }
   )
   // Set after mount: the server renders this page at build time.
   const [session, setSession] = useState<NyseSession>()

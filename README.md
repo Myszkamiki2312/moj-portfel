@@ -118,7 +118,7 @@ W trybie DEMO działa w pełni: wykres świecowy, screener, alerty, AI podsumowa
 - **Typ dostępu:** Bez klucza, wyłącznie server-side
 - **Zakres:** Bieżące kursy akcji, krypto, indeksów, FX i surowców
 
-TradingView jest pierwszym źródłem snapshotów cen. Każdy taki rekord jest oznaczony jako `OPÓŹNIONE` oraz ma źródło `TradingView Scanner — nieoficjalne`, niezależnie od trybu raportowanego przez endpoint. To nie jest oficjalne publiczne API danych TradingView, więc endpoint może zmienić się lub przestać działać bez ostrzeżenia. Wtedy aplikacja automatycznie przechodzi do CoinGecko, Finnhub, Yahoo Finance, a na końcu do danych DEMO.
+TradingView jest pierwszym źródłem snapshotów cen. Każdy taki rekord ma źródło `TradingView Scanner — nieoficjalne`. Krypto i waluty są na bieżąco, a giełdy (w tym GPW) mają 15 minut opóźnienia i oznaczenie `Opóźnione`. Cenę akcji z USA w trakcie sesji zastępuje bieżąca cena z Yahoo Finance; oznaczenie `Na żywo` dostaje tylko cena nie starsza niż 2 minuty. To nie jest oficjalne publiczne API danych TradingView, więc endpoint może zmienić się lub przestać działać bez ostrzeżenia. Wtedy aplikacja automatycznie przechodzi do CoinGecko, Finnhub, Yahoo Finance, a na końcu do danych DEMO.
 
 Ten sam przełącznik steruje kalendarzem ekonomicznym TradingView. Kalendarz pokazuje bieżące wydarzenia dla Polski, USA, strefy euro, Wielkiej Brytanii, Niemiec, Japonii i Chin, przeliczone na czas `Europe/Warsaw`. Przy awarii źródła panel przechodzi do jednoznacznie oznaczonego harmonogramu DEMO.
 
@@ -219,7 +219,7 @@ Nagłówki starsze niż 7 dni są pomijane. Filtr `MOJE` pokazuje tylko aktywa z
 
 | Dane | Źródło | Odśw. |
 |------|--------|-------|
-| Bieżące ceny akcji i krypto | TradingView Scanner (nieoficjalny), potem CoinGecko/Finnhub/Yahoo | 30 s |
+| Bieżące ceny akcji i krypto | TradingView Scanner (nieoficjalny), akcje z USA z Yahoo, potem CoinGecko/Finnhub | 15 s |
 | Indeksy globalne i FX (`USDPLN`, `EURPLN`, `EURUSD`) | TradingView Scanner (nieoficjalny), potem Yahoo Finance | 60 s |
 | Kalendarz ekonomiczny | TradingView Economic Calendar (nieoficjalny), potem fallback DEMO | 15 min |
 | Indeks Strachu & Chciwości | Alternative.me (bezpłatny) | 1 h |

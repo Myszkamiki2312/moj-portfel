@@ -15,7 +15,7 @@ export function useSelectedAsset() {
   const { data } = useSWR<AssetPrice[]>(
     watched ? null : `/api/prices?symbols=${encodeURIComponent(symbol)}:${type}`,
     fetcher,
-    { refreshInterval: 30_000, revalidateOnFocus: false }
+    { refreshInterval: 15_000, revalidateOnFocus: false }
   )
   const quote = watchlistQuote ?? data?.find(candidate => candidate.symbol === symbol)
   const watchedName = watched?.name !== symbol ? watched?.name : undefined

@@ -13,7 +13,9 @@ vi.mock('./finnhub', () => ({
 vi.mock('./yahoo', () => ({
   fetchYahooQuote: vi.fn(),
   fetchYahooOHLC: vi.fn(),
+  withYahooPrice: vi.fn(),
 }))
+vi.mock('@/lib/utils/marketHours', () => ({ getNyseSession: vi.fn(() => 'closed') }))
 vi.mock('./mock', () => ({
   getMockPrices: vi.fn(),
   getMockOHLC: vi.fn(),
@@ -24,7 +26,8 @@ vi.mock('./tradingview', () => ({
 
 import { fetchCryptoPrices, fetchCryptoOHLC, getCoinId } from './coingecko'
 import { fetchStockQuote, fetchStockOHLC } from './finnhub'
-import { fetchYahooQuote, fetchYahooOHLC } from './yahoo'
+import { fetchYahooQuote, fetchYahooOHLC, withYahooPrice } from './yahoo'
+import { getNyseSession } from '@/lib/utils/marketHours'
 import { getMockPrices, getMockOHLC } from './mock'
 import { fetchTradingViewPrices } from './tradingview'
 import { getPrices, getOHLC } from './index'
@@ -55,6 +58,16 @@ describe('getPrices', () => {
     const result = await getPrices([{ symbol: 'AAPL', type: 'stock' }])
     expect(result).toEqual([price('AAPL', { price: 200 })])
     expect(fetchStockQuote).not.toHaveBeenCalled()
+  })
+
+  it('takes live prices only for delayed US stocks while the session can move them', async () => {
+    const delayed = [price('AAPL', { quality: 'delayed' }), price('PKN.WA', { quality: 'delayed', currency: 'PLN' }), price('BTC', { type: 'crypto', quality: 'live' })]
+    vi.mocked(fetchTradingViewPrices).mockResolvedValue(delayed)
+    vi.mocked(withYahooPrice).mockImplementation(async quote => ({ ...quote, price: 9, quality: 'live' }))
+    const symbols = delayed.map(({ symbol, type }) => ({ symbol, type }))
+    vi.mocked(getNyseSession).mockReturnValueOnce('open')
+    expect((await getPrices(symbols)).map(item => item.price)).toEqual([9, 1, 1])
+    expect(await getPrices(symbols)).toEqual(delayed)
   })
 
   it('treats a tradingview rejection as no coverage and falls through', async () => {

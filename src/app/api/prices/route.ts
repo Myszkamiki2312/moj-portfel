@@ -13,7 +13,7 @@ export async function GET(req: NextRequest) {
 
   if (!symbolsParam) {
     return NextResponse.json(getMockPrices(), {
-      headers: { 'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=60' },
+      headers: { 'Cache-Control': 'public, s-maxage=5' },
     })
   }
 
@@ -26,13 +26,13 @@ export async function GET(req: NextRequest) {
   try {
     const prices = await getPrices(symbols)
     return NextResponse.json(prices, {
-      headers: { 'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=60' },
+      headers: { 'Cache-Control': 'public, s-maxage=5' },
     })
   } catch (err) {
     console.error('Prices API error:', err)
     return NextResponse.json(
       getMockPrices().filter(p => symbols.some(s => s.symbol === p.symbol)),
-      { headers: { 'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=60' } }
+      { headers: { 'Cache-Control': 'public, s-maxage=5' } }
     )
   }
 }

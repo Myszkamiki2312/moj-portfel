@@ -23,8 +23,8 @@ interface YahooChart {
   indicators?: { quote?: Partial<Record<'open' | 'high' | 'low' | 'close' | 'volume', (number | null)[]>>[] }
 }
 
-export async function fetchYahooChartRaw(ticker: string, params: string): Promise<YahooChart | null> {
-  const res = await fetchFresh(`${BASE}/v8/finance/chart/${encodeURIComponent(ticker)}?${params}`, 60, {
+export async function fetchYahooChartRaw(ticker: string, params: string, revalidate = 60): Promise<YahooChart | null> {
+  const res = await fetchFresh(`${BASE}/v8/finance/chart/${encodeURIComponent(ticker)}?${params}`, revalidate, {
     headers: { 'User-Agent': 'Mozilla/5.0' },
     signal: AbortSignal.timeout(6000),
   })
@@ -75,6 +75,30 @@ export function previousYahooClose(chart: YahooChart, current: number): number {
   }
 
   return meta?.previousClose ?? meta?.chartPreviousClose ?? current
+}
+
+// A price this recent counts as live.
+const LIVE_SECONDS = 120
+// Longer than the after-hours session, shorter than the night: rejects the previous session's price.
+const SESSION_SECONDS = 5 * 3600
+
+/** Replaces a delayed US price with Yahoo's, which is seconds old. Keeps the quote when Yahoo has nothing newer. */
+export async function withYahooPrice(quote: AssetPrice): Promise<AssetPrice> {
+  const chart = await fetchYahooChartRaw(quote.symbol, 'interval=1d&range=2d', 0).catch(() => null)
+  const { regularMarketPrice: price, regularMarketTime: time, currency } = chart?.meta ?? {}
+  if (!chart || !price || !time || currency !== quote.currency) return quote
+  const age = Date.now() / 1000 - time
+  if (age > SESSION_SECONDS) return quote
+  const previous = previousYahooClose(chart, price)
+  return {
+    ...quote,
+    price,
+    change24h: price - previous,
+    changePercent24h: previous > 0 ? (price / previous - 1) * 100 : 0,
+    lastUpdated: new Date(time * 1000).toISOString(),
+    source: 'Yahoo Finance',
+    quality: age <= LIVE_SECONDS ? 'live' : 'delayed',
+  }
 }
 
 export async function fetchYahooQuote(symbol: string): Promise<AssetPrice | null> {

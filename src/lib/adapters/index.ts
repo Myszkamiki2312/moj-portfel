@@ -1,19 +1,31 @@
 import type { AssetPrice, DailyClose, OHLCBar } from '@/types'
 import { fetchCryptoPrices, fetchCryptoOHLC, getCoinId } from './coingecko'
 import { fetchStockQuote, fetchStockOHLC } from './finnhub'
-import { fetchYahooQuote, fetchYahooOHLC, fetchYahooRange, fetchYahooCloses } from './yahoo'
-import type { ChartRange } from '@/lib/markets'
+import { withYahooPrice, fetchYahooQuote, fetchYahooOHLC, fetchYahooRange, fetchYahooCloses } from './yahoo'
+import { marketInstrument, type ChartRange } from '@/lib/markets'
+import { getNyseSession } from '@/lib/utils/marketHours'
 import { getMockPrices, getMockOHLC } from './mock'
 import { fetchTradingViewPrices } from './tradingview'
 
 const DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === 'true'
+
+/** TradingView delays US stocks by 15 minutes, so take their price from Yahoo while it can still differ. */
+async function withLiveUsPrices(prices: AssetPrice[]): Promise<AssetPrice[]> {
+  const session = getNyseSession()
+  if (session !== 'open' && session !== 'after-hours') return prices
+  return Promise.all(prices.map(price =>
+    price.type === 'stock' && price.currency === 'USD' && price.quality === 'delayed' && !price.symbol.includes('.') && !marketInstrument(price.symbol)
+      ? withYahooPrice(price)
+      : price
+  ))
+}
 
 export async function getPrices(symbols: { symbol: string; type: 'stock' | 'crypto' }[]): Promise<AssetPrice[]> {
   const mockPrices = getMockPrices()
 
   if (DEMO_MODE) return mockPrices.filter(p => symbols.some(s => s.symbol === p.symbol))
 
-  const tradingViewPrices = await fetchTradingViewPrices(symbols).catch(() => [])
+  const tradingViewPrices = await fetchTradingViewPrices(symbols).then(withLiveUsPrices).catch(() => [])
   const tradingViewSymbols = new Set(tradingViewPrices.map(price => price.symbol))
   const missing = symbols.filter(item => !tradingViewSymbols.has(item.symbol))
 

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { fetchYahooQuote, fetchYahooOHLC } from './yahoo'
+import { fetchYahooQuote, fetchYahooOHLC, withYahooPrice } from './yahoo'
 
 function jsonResponse(body: unknown, ok = true) {
   return { ok, json: async () => body } as Response
@@ -175,5 +175,31 @@ describe('fetchYahooOHLC', () => {
     }] } })))
 
     expect((await fetchYahooOHLC('AAPL', 7)).map(bar => bar.time)).toEqual(['2026-12-15', '2026-12-22'])
+  })
+})
+
+describe('withYahooPrice', () => {
+  const delayed = { symbol: 'KO', name: 'Coca-Cola', price: 90, change24h: 0, changePercent24h: 0, turnover24h: 7, marketCap: 8, type: 'stock' as const, currency: 'USD', lastUpdated: '', quality: 'delayed' as const }
+  const answer = (ageSeconds: number, meta: object = {}) => vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(chartResult({
+    timestamp: [], meta: { regularMarketPrice: 99, chartPreviousClose: 90, currency: 'USD', regularMarketTime: Date.now() / 1000 - ageSeconds, ...meta },
+  }))))
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  it('calls a price live only when it is recent', async () => {
+    answer(3)
+    const quote = await withYahooPrice(delayed)
+    expect(quote).toMatchObject({ price: 99, change24h: 9, marketCap: 8, quality: 'live' })
+    expect(quote.changePercent24h).toBeCloseTo(10)
+    answer(3600)
+    expect(await withYahooPrice(delayed)).toMatchObject({ price: 99, quality: 'delayed' })
+  })
+
+  it('keeps the quote when Yahoo has an older session, another currency or fails', async () => {
+    answer(20 * 3600)
+    expect(await withYahooPrice(delayed)).toBe(delayed)
+    answer(3, { currency: 'EUR' })
+    expect(await withYahooPrice(delayed)).toBe(delayed)
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('down')))
+    expect(await withYahooPrice(delayed)).toBe(delayed)
   })
 })

@@ -50,7 +50,7 @@ export default function Watchlist() {
     watchlistPricesKey(watchlist),
     fetchWatchlistPrices,
     {
-      refreshInterval: 30000,
+      refreshInterval: 15000,
       revalidateOnFocus: false,
       // Adding or removing a symbol changes the key; keep the other rows meanwhile.
       keepPreviousData: true,
@@ -93,7 +93,7 @@ export default function Watchlist() {
   const hasDelayedPrices = prices.some(price => price.quality === 'delayed')
   const qualityBadge = prices.length === 0
     ? pricesLoading && !pricesError ? 'Ładowanie' : 'Brak cen'
-    : hasDemoPrices ? 'Część danych demo' : hasDelayedPrices ? 'Opóźnione' : 'Na żywo'
+    : hasDemoPrices ? 'Część danych demo' : hasDelayedPrices ? prices.every(price => price.quality === 'delayed') ? 'Opóźnione' : 'Część opóźniona' : 'Na żywo'
   const qualityColor = prices.length === 0 ? pricesError ? 'red' : 'muted' : hasDemoPrices || hasDelayedPrices ? 'amber' : 'green'
 
   return (
