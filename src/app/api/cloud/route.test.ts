@@ -18,8 +18,9 @@ function call(method: string, id = owner, body?: object) {
 
 beforeEach(() => {
   stored = undefined
-  mocks.get.mockReset().mockImplementation(async () => stored ? { statusCode: 200, stream: new Response(stored.json).body, blob: { etag: stored.etag } } : null)
-  mocks.put.mockReset().mockImplementation(async (_path: string, json: string) => {
+  mocks.get.mockReset().mockImplementation(async () => stored ? { statusCode: 200, stream: new Response(stored.json).body, blob: { etag: `W/${stored.etag}` } } : null)
+  mocks.put.mockReset().mockImplementation(async (_path: string, json: string, options: { ifMatch?: string }) => {
+    if (options.ifMatch !== stored?.etag) throw new BlobPreconditionFailedError()
     stored = { json, etag: `v${mocks.put.mock.calls.length}` }
     return { etag: stored.etag }
   })
@@ -32,9 +33,11 @@ it('gives the cloud to the first code and turns other codes away', async () => {
   expect(stored?.json).not.toContain(owner)
   expect(await (await GET(call('GET'))).json()).toEqual({ data: 'aXY=.ZGF0YQ==', version: 'v1' })
 
+  expect((await PUT(call('PUT', owner, { data: 'aXY=.ZGF0YQ==', version: 'v1' }))).status).toBe(200)
+
   const stranger = 'b'.repeat(64)
   expect((await GET(call('GET', stranger))).status).toBe(403)
-  expect((await PUT(call('PUT', stranger, { data: 'aXY=.ZGF0YQ==', version: 'v1' }))).status).toBe(403)
+  expect((await PUT(call('PUT', stranger, { data: 'aXY=.ZGF0YQ==', version: 'v2' }))).status).toBe(403)
   expect((await DELETE(call('DELETE', stranger))).status).toBe(403)
   expect((await DELETE(call('DELETE'))).status).toBe(200)
   expect(stored).toBeUndefined()

@@ -8,6 +8,7 @@ import { createPortfolioBackup, parsePortfolioBackup, type PortfolioBackupV1 } f
 const SAVE_DELAY_MS = 3000
 // Reading on every tab switch would use up the free limit of the storage.
 const CHECK_INTERVAL_MS = 60_000
+const MAXIMUM_RETRIES = 3
 
 /** What is synchronized, in one fixed form that can be compared. */
 function contentOf(backup: Omit<PortfolioBackupV1, 'version' | 'exportedAt'>): string {
@@ -24,6 +25,7 @@ export function useCloudSync() {
   const [conflict, setConflict] = useState<CloudCopy | null>(null)
   const running = useRef(false)
   const again = useRef(false)
+  const retries = useRef(0)
   const checkedAt = useRef(0)
 
   const apply = (copy: CloudCopy, linked: string) => {
@@ -52,7 +54,11 @@ export function useCloudSync() {
         apply(remote, link.code)
       } else {
         // Another device saved in the meantime: read its copy first.
-        if (remote?.text !== local && !await writeCloud(keys, local, remote?.version)) { again.current = true; return }
+        if (remote?.text !== local && !await writeCloud(keys, local, remote?.version)) {
+          if (++retries.current > MAXIMUM_RETRIES) throw new Error('Nie udało się zapisać w chmurze. Spróbuję po następnej zmianie.')
+          again.current = true
+          return
+        }
         if (useStore.getState().cloud?.code === link.code) useStore.setState({ cloud: { code: link.code, synced: local } })
       }
       setConflict(null)
@@ -61,6 +67,7 @@ export function useCloudSync() {
       setMessage(error instanceof Error ? error.message : 'Nie udało się zsynchronizować portfela.')
     } finally {
       running.current = false
+      if (!again.current) retries.current = 0
       setBusy(false)
       if (again.current) { again.current = false; setTimeout(() => void sync(), 500) }
     }

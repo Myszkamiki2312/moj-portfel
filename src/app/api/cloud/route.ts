@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
-import { BlobPreconditionFailedError, del, get, put } from '@vercel/blob'
+import { BlobPreconditionFailedError, del, put } from '@vercel/blob'
 import { NextRequest, NextResponse } from 'next/server'
+import { readPrivateJson } from '@/lib/utils/privateBlob'
 import { readJsonBody } from '@/lib/utils/readJsonBody'
 
 export const dynamic = 'force-dynamic'
@@ -25,10 +26,8 @@ function callerOf(request: NextRequest): string | null {
 }
 
 async function readStored(): Promise<(Stored & { version: string }) | null> {
-  const blob = await get(PATH, { access: 'private', useCache: false, abortSignal: AbortSignal.timeout(7000) })
-  if (!blob) return null
-  if (blob.statusCode !== 200 || !blob.blob.etag) throw new Error('Cloud storage unavailable')
-  return { ...await new Response(blob.stream).json() as Stored, version: blob.blob.etag }
+  const file = await readPrivateJson(PATH)
+  return file && { ...file.value as Stored, version: file.version }
 }
 
 async function forOwner(request: NextRequest, answer: (caller: string, stored: Awaited<ReturnType<typeof readStored>>) => Promise<NextResponse>) {

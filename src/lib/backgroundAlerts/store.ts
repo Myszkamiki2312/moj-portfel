@@ -1,16 +1,13 @@
-import { BlobPreconditionFailedError, get, put } from '@vercel/blob'
+import { BlobPreconditionFailedError, put } from '@vercel/blob'
+import { readPrivateJson } from '@/lib/utils/privateBlob'
 import { readPersistedState, type BackgroundAlertState } from './model'
 
 const path = 'background-alerts/state-v1.json'
 
 export async function readBackgroundAlertState(): Promise<{ state: BackgroundAlertState; etag?: string }> {
-  const blob = await get(path, { access: 'private', useCache: false, abortSignal: AbortSignal.timeout(7000) })
-  if (!blob) return { state: { alerts: [], firedIds: [], pendingDeliveryIds: [] } }
-  if (blob.statusCode !== 200 || !blob.blob.etag) throw new Error('Background alert storage unavailable')
-  return {
-    state: readPersistedState(await new Response(blob.stream).json()),
-    etag: blob.blob.etag,
-  }
+  const file = await readPrivateJson(path)
+  if (!file) return { state: { alerts: [], firedIds: [], pendingDeliveryIds: [] } }
+  return { state: readPersistedState(file.value), etag: file.version }
 }
 
 export async function updateBackgroundAlertState<T>(
