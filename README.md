@@ -267,7 +267,7 @@ Portfel, listy i alerty synchronizują się między urządzeniami połączonymi 
 
 Właściciel dashboardu może sparować jedno urządzenie w panelu **Alerty cenowe**. Zapisz tam aktywne alerty, które mają działać w tle. Po zmianie progów lub dodaniu alertów użyj ponownie zapisu. Na iPhonie otwórz dashboard dodany do ekranu początkowego i zaakceptuj powiadomienia.
 
-GitHub Actions wywołuje chroniony endpoint mniej więcej co 10 minut. Harmonogram i dostawa powiadomienia mogą mieć opóźnienie. Sprawdzanie pomija ceny demonstracyjne, nieprawidłowe, bez zgodnej waluty albo z czasem pobrania starszym niż 15 minut. Dostawca może publikować ceny z opóźnieniem, a ruch ceny między sprawdzeniami może zostać pominięty.
+Vercel Schedules sprawdza ceny co 15 minut (`vercel.json`). Na darmowym planie start może się opóźnić o maksymalnie 15 minut, a limit to 5000 uruchomień miesięcznie. Funkcja zadania nie ma publicznego adresu. Workflow w GitHub Actions służy tylko do ręcznego sprawdzenia. Harmonogram i dostawa powiadomienia mogą mieć opóźnienie. Sprawdzanie pomija ceny demonstracyjne, nieprawidłowe, bez zgodnej waluty albo z czasem pobrania starszym niż 15 minut. Dostawca może publikować ceny z opóźnieniem, a ruch ceny między sprawdzeniami może zostać pominięty.
 
 Przy konfiguracji na własnym hostingu:
 

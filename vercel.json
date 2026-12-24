@@ -1,0 +1,14 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "src/app/api/background-alerts/scheduled/route.ts": {
+      "experimentalTriggers": [{ "type": "schedule/v1beta" }]
+    }
+  },
+  "schedules": {
+    "background-alerts": {
+      "schedule": "*/15 * * * *",
+      "function": "api/background-alerts/scheduled"
+    }
+  }
+}
