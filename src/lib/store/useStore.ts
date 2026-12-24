@@ -27,6 +27,8 @@ interface AppStore {
   pendingBackgroundAlertIds: string[]
   backgroundTriggeredIds: string[]
   baseCurrency: PortfolioCurrency
+  /** The code of the user's cloud, with the content that this device last had in common with it. */
+  cloud: { code: string; synced?: string } | null
   /** False once a transaction changed after the last saved copy. */
   backedUp: boolean
   /** The section shown on phones; wide screens show everything. */
@@ -75,6 +77,7 @@ export const useStore = create<AppStore>()(
       pendingBackgroundAlertIds: [],
       backgroundTriggeredIds: [],
       baseCurrency: 'PLN',
+      cloud: null,
       backedUp: false,
       section: 'market',
 
@@ -242,6 +245,7 @@ export const useStore = create<AppStore>()(
         selectedType: state.selectedType,
         baseCurrency: state.baseCurrency,
         backedUp: state.backedUp,
+        cloud: state.cloud,
       }),
     }
   )

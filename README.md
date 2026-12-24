@@ -44,7 +44,7 @@ Prosty dashboard finansowy — Next.js 15, TypeScript, Tailwind CSS. Jasny i cie
 | **Wyszukiwarka** | Otwiera wykres dowolnego symbolu; przycisk „Obserwuj” dodaje go do listy |
 | **Motyw** | Jasny lub ciemny, domyślnie zgodny z systemem |
 | **Układ mobilny** | Jedna kolumna: wykres, obserwowane, alerty, wiadomości |
-| **Kopie portfela** | Eksport JSON/CSV, walidowany import JSON i opcjonalna synchronizacja przez Supabase |
+| **Kopie portfela** | Eksport JSON/CSV, walidowany import JSON i szyfrowana synchronizacja między urządzeniami |
 | **PWA** | Instalacja na telefonie/komputerze, shell offline i powiadomienia alertów przez service worker |
 
 ### Waluty i obliczenia portfela
@@ -252,18 +252,16 @@ cp .env.example .env.local
 | `GROQ_API_KEY` | https://console.groq.com | Zalecane dla AI (darmowy) |
 | `ANTHROPIC_API_KEY` | https://console.anthropic.com | Nie (tryb mock) |
 | `OPENAI_API_KEY` | https://platform.openai.com | Nie (tryb mock) |
-| `NEXT_PUBLIC_SUPABASE_URL` | Ustawienia projektu Supabase → API | Nie (synchronizacja chmurowa) |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Ustawienia projektu Supabase → API | Nie (synchronizacja chmurowa) |
 | `NEXT_PUBLIC_DEMO_MODE` | — | Nie (`true` = wymuś demo) |
 
-### Opcjonalna synchronizacja Supabase
+### Chmura
 
-1. Utwórz własny projekt Supabase i włącz logowanie e-mail/hasło.
-2. Uruchom w SQL Editor skrypt [`docs/supabase-dashboard-schema.sql`](docs/supabase-dashboard-schema.sql). Tworzy on osobną tabelę `dashboard_states` z RLS ograniczającym dostęp do właściciela rekordu.
-3. Ustaw `NEXT_PUBLIC_SUPABASE_URL` i `NEXT_PUBLIC_SUPABASE_ANON_KEY`, następnie przebuduj aplikację.
-4. W portfelu wybierz `CHMURA`, utwórz konto i użyj ręcznego wysyłania/pobierania kopii.
+Portfel, listy i alerty synchronizują się między urządzeniami połączonymi jednym kodem. Dane szyfruje przeglądarka (AES-GCM, klucz wyprowadzony z kodu), a `/api/cloud` zapisuje tylko zaszyfrowany plik w prywatnym magazynie Vercel Blob, tym samym, z którego korzystają alerty w tle. Wymaga `BLOB_READ_WRITE_TOKEN`, który Vercel ustawia po podłączeniu magazynu.
 
-Publiczny klucz `anon` może znajdować się w przeglądarce; ochronę danych zapewniają reguły RLS. Nie używaj w kliencie klucza `service_role`.
+- Cała strona ma jedną chmurę. Zajmuje ją pierwszy kod, a pozostałe są odrzucane, dzięki czemu obcy nie zużyją darmowego limitu.
+- Gdy portfel zmienił się i w chmurze, i na urządzeniu, aplikacja pyta, którą wersję zostawić.
+- Darmowy plan Vercel ma 10 000 odczytów i 2000 zapisów magazynu miesięcznie, wspólnie z alertami w tle. Po przekroczeniu chmura i alerty przestają działać do odnowienia limitu, a portfel na urządzeniach zostaje.
+- Zgubionego kodu nie da się odzyskać. Aby zacząć od nowa, usuń z magazynu plik `portfolio-cloud/state-v1.json`.
 
 ### Alerty cenowe w tle
 
@@ -315,8 +313,6 @@ COINGECKO_API_KEY     = twoj_klucz
 FINNHUB_KEY           = twoj_klucz
 GROQ_API_KEY          = twoj_klucz
 ANTHROPIC_API_KEY     = twoj_klucz
-NEXT_PUBLIC_SUPABASE_URL      = adres_projektu
-NEXT_PUBLIC_SUPABASE_ANON_KEY = publiczny_klucz_anon
 NEXT_PUBLIC_DEMO_MODE = false
 ```
 
@@ -537,7 +533,7 @@ bloomberg-dashboard/
     │   ├── watchlist/Watchlist.tsx  # Obserwowane, notowania i kursy FX
     │   ├── watchlist/Portfolio.tsx  # Portfel, pozycje i P&L
     │   ├── watchlist/PortfolioDataTools.tsx # Import/eksport
-    │   ├── watchlist/CloudSync.tsx  # Logowanie i synchronizacja Supabase
+    │   ├── watchlist/CloudSync.tsx  # Włączanie chmury i kod dla innych urządzeń
     │   ├── pwa/PWAControls.tsx      # Rejestracja SW i instalacja PWA
     │   ├── chart/CandlestickChart.tsx
     │   ├── news/NewsPanel.tsx
@@ -556,7 +552,7 @@ bloomberg-dashboard/
     │   │   ├── yahoo.ts       # Adapter Yahoo Finance (unofficial)
     │   │   ├── mock.ts        # Dane demo — ceny, newsy, kalendarz, AI
     │   │   └── index.ts       # Orkiestrator: próbuje API → fallback mock
-    │   ├── cloud/supabase.ts  # Auth i zapis/odczyt portfela przez REST
+    │   ├── cloud/  # Szyfrowanie portfela i zapis w chmurze
     │   ├── store/useStore.ts  # Zustand: watchlist, pozycje, waluta, alerty
     │   └── utils/
     │       ├── currency.ts    # Kursy do PLN i konwersja PLN/USD/EUR

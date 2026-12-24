@@ -3,6 +3,7 @@ import { useRef, useState } from 'react'
 import { useStore } from '@/lib/store/useStore'
 import { createPortfolioBackup, parsePortfolioBackup } from '@/lib/utils/portfolioBackup'
 import { entryPurchases } from '@/lib/utils/portfolio'
+import { useCloudSync } from '@/lib/hooks/useCloudSync'
 import CloudSync from './CloudSync'
 
 function downloadFile(name: string, content: string, type: string) {
@@ -22,7 +23,9 @@ function csvCell(value: unknown): string {
 
 export default function PortfolioDataTools({ currencies }: { currencies: Record<string, string> }) {
   const { watchlist, alerts, baseCurrency, backedUp, markBackedUp, replacePortfolioState } = useStore()
-  const needsBackup = !backedUp && watchlist.some(entry => entryPurchases(entry).length > 0)
+  const cloud = useCloudSync()
+  const [cloudOpen, setCloudOpen] = useState(false)
+  const needsBackup = !cloud.code && !backedUp && watchlist.some(entry => entryPurchases(entry).length > 0)
   const inputRef = useRef<HTMLInputElement>(null)
   const [message, setMessage] = useState<string | null>(null)
 
@@ -85,9 +88,29 @@ export default function PortfolioDataTools({ currencies }: { currencies: Record<
     {needsBackup && (
       <div className="flex items-center gap-3 border-t border-line px-4 py-3 text-xs">
         <p className="flex-1 text-warn">Portfel jest tylko w tej przeglądarce, a ostatnich zmian nie ma w kopii.</p>
-        <button type="button" onClick={exportJson} className="btn shrink-0">Zapisz kopię</button>
+        <div className="flex shrink-0 flex-col gap-2">
+          <button type="button" onClick={() => setCloudOpen(true)} className="btn-primary">Włącz chmurę</button>
+          <button type="button" onClick={exportJson} className="btn">Zapisz kopię</button>
+        </div>
       </div>
     )}
+    {cloud.conflict && (
+      <div role="alert" className="flex flex-col gap-2 border-t border-line px-4 py-3 text-xs">
+        <p className="text-warn">Portfel w chmurze różni się od tego na tym urządzeniu. Który zostawić? Drugi zostanie zastąpiony.</p>
+        <div className="flex gap-2">
+          <button type="button" disabled={cloud.busy} onClick={() => void cloud.resolve('cloud')} className="btn flex-1">Z chmury</button>
+          <button type="button" disabled={cloud.busy} onClick={() => void cloud.resolve('device')} className="btn flex-1">Z tego urządzenia</button>
+        </div>
+      </div>
+    )}
+    {cloud.code && !cloud.conflict && (
+      <button type="button" onClick={() => setCloudOpen(true)} className="flex w-full items-center gap-2 border-t border-line px-4 py-3 text-left text-xs text-muted hover:text-ink">
+        <span aria-hidden="true" className={cloud.message ? 'text-warn' : 'text-up'}>●</span>
+        <span className="flex-1">{cloud.message ?? (cloud.busy ? 'Zapisuję w chmurze…' : 'Zapisane w chmurze')}</span>
+        <span>Pokaż kod</span>
+      </button>
+    )}
+    {cloudOpen && <CloudSync cloud={cloud} onClose={() => setCloudOpen(false)} />}
     <details className="border-t border-line text-xs">
       <summary className="cursor-pointer px-4 py-3 font-medium text-muted hover:text-ink">Kopia i eksport danych</summary>
       <div className="flex flex-wrap items-center gap-2 px-4 pb-4">
@@ -100,7 +123,9 @@ export default function PortfolioDataTools({ currencies }: { currencies: Record<
       <button onClick={() => inputRef.current?.click()} className="btn">
         Wczytaj kopię
       </button>
-      <CloudSync />
+      <button type="button" onClick={() => setCloudOpen(true)} className="btn">
+        Chmura
+      </button>
       {message && (
         <span className="basis-full truncate text-muted" title={message}>{message}</span>
       )}

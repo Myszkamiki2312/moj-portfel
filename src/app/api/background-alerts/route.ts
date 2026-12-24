@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { parseAlertSetup, privateStatus } from '@/lib/backgroundAlerts/model'
 import { getBackgroundAlertsSettings, hasBearer, hasOwnerCookie, OWNER_COOKIE, ownerCookieValue } from '@/lib/backgroundAlerts/settings'
+import { readJsonBody } from '@/lib/utils/readJsonBody'
 import { readBackgroundAlertState, updateBackgroundAlertState } from '@/lib/backgroundAlerts/store'
 
 export const dynamic = 'force-dynamic'
@@ -14,32 +15,6 @@ function permittedMutation(request: NextRequest, ownerToken: string): boolean {
   const origin = request.headers.get('origin')
   return (!origin || origin === request.nextUrl.origin) &&
     hasOwnerCookie(request.cookies.get(OWNER_COOKIE)?.value, ownerToken)
-}
-
-async function readSetup(request: Request) {
-  if (request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json' ||
-      Number(request.headers.get('content-length')) > maximumBodyBytes || !request.body) return
-
-  const reader = request.body.getReader()
-  const chunks: Uint8Array[] = []
-  let bytes = 0
-  try {
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-      bytes += value.byteLength
-      if (bytes > maximumBodyBytes) {
-        await reader.cancel()
-        return
-      }
-      chunks.push(value)
-    }
-    return parseAlertSetup(JSON.parse(Buffer.concat(chunks).toString('utf8')))
-  } catch {
-    return
-  } finally {
-    reader.releaseLock()
-  }
 }
 
 export async function GET(request: NextRequest) {
@@ -64,7 +39,7 @@ export async function PUT(request: NextRequest) {
     return NextResponse.json({ error: 'Brak autoryzacji.' }, { headers, status: 401 })
   }
   const paired = hasOwnerCookie(request.cookies.get(OWNER_COOKIE)?.value, settings.ownerToken)
-  const setup = await readSetup(request)
+  const setup = parseAlertSetup(await readJsonBody(request, maximumBodyBytes))
   if (!setup || (!paired && !setup.subscription)) {
     return NextResponse.json({ error: 'Nieprawidłowa subskrypcja lub lista alertów.' }, { headers, status: 400 })
   }
