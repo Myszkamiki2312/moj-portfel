@@ -59,8 +59,9 @@ async function loadPriceSnapshot(): Promise<AssetPrice[]> {
   }
 }
 
-const SUMMARY_SECONDS = 300
-const MAX_AGE_SECONDS = 900
+// At most 72 summaries a day: Groq may allow only 100 requests a day for this model.
+const SUMMARY_SECONDS = 1200
+const MAX_AGE_SECONDS = 2400
 
 /** Groq (free) first, then Anthropic and OpenAI. Throws when none of them answers, so a failure is never cached. */
 async function generateSummary(prices: AssetPrice[]): Promise<SummaryText> {
@@ -126,6 +127,18 @@ function validateSummary(obj: unknown): obj is SummaryText {
   )
 }
 
+const SUMMARY_SCHEMA = {
+  type: 'object',
+  properties: {
+    sentiment: { type: 'string', enum: ['bullish', 'bearish', 'neutral'] },
+    sentimentScore: { type: 'number' },
+    summary: { type: 'string' },
+    keyPoints: { type: 'array', items: { type: 'string' } },
+  },
+  required: ['sentiment', 'sentimentScore', 'summary', 'keyPoints'],
+  additionalProperties: false,
+}
+
 async function fetchGroqSummary(apiKey: string, prices: AssetPrice[]): Promise<SummaryText> {
   const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
@@ -134,16 +147,18 @@ async function fetchGroqSummary(apiKey: string, prices: AssetPrice[]): Promise<S
       'content-type': 'application/json',
     },
     body: JSON.stringify({
-      model: 'llama-3.1-8b-instant',
-      max_tokens: 600,
+      model: 'openai/gpt-oss-20b',
+      // This model thinks before it answers, and the thinking may count towards the limit.
+      reasoning_effort: 'low',
+      max_completion_tokens: 2000,
       temperature: 0.7,
       messages: [{ role: 'user', content: buildPrompt(prices) }],
-      response_format: { type: 'json_object' },
+      response_format: { type: 'json_schema', json_schema: { name: 'summary', strict: true, schema: SUMMARY_SCHEMA } },
     }),
     signal: AbortSignal.timeout(12000),
   })
 
-  if (!res.ok) throw new Error(`Groq ${res.status}`)
+  if (!res.ok) throw new Error(`Groq ${res.status}: ${(await res.text()).slice(0, 300)}`)
   const data = await res.json()
   const content = data.choices?.[0]?.message?.content
   if (!content) throw new Error('Groq: empty response')
