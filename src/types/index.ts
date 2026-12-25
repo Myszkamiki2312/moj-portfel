@@ -139,6 +139,8 @@ export interface WatchlistEntry {
   purchaseFxRateToPln?: number
   /** Names of the user's own lists that include this entry. */
   lists?: string[]
+  /** Quote currency of the transactions, for when the asset has no quote any more. */
+  currency?: string
 }
 
 export interface SymbolMatch {

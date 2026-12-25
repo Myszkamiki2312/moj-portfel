@@ -10,11 +10,19 @@ export const runtime = 'nodejs'
 // One encrypted portfolio for the whole site: strangers cannot use up the owner's free storage.
 const PATH = 'portfolio-cloud/state-v1.json'
 const MAXIMUM_BYTES = 1024 * 1024
+const OWNER_MEMORY_MS = 10 * 60_000
 const headers = { 'Cache-Control': 'no-store' }
 
 interface Stored {
   owner: string
   data: string
+}
+
+/** The owner's hash from the last read, only to turn strangers away without using up the storage limit. It never lets anyone in. */
+let lastOwner: { hash: string; until: number } | null = null
+
+function rememberOwner(hash: string | undefined) {
+  lastOwner = hash ? { hash, until: Date.now() + OWNER_MEMORY_MS } : null
 }
 
 const fail = (status: number) => NextResponse.json({ error: 'Chmura odrzuciła żądanie.' }, { status, headers })
@@ -33,8 +41,10 @@ async function readStored(): Promise<(Stored & { version: string }) | null> {
 async function forOwner(request: NextRequest, answer: (caller: string, stored: Awaited<ReturnType<typeof readStored>>) => Promise<NextResponse>) {
   const caller = callerOf(request)
   if (!caller) return fail(401)
+  if (lastOwner && lastOwner.until > Date.now() && lastOwner.hash !== caller) return fail(403)
   try {
     const stored = await readStored()
+    rememberOwner(stored?.owner)
     return stored && stored.owner !== caller ? fail(403) : await answer(caller, stored)
   } catch (error) {
     if (error instanceof BlobPreconditionFailedError) return fail(409)
@@ -63,13 +73,18 @@ export async function PUT(request: NextRequest) {
       ifMatch: stored?.version,
       abortSignal: AbortSignal.timeout(7000),
     })
+    rememberOwner(owner)
     return NextResponse.json({ version: saved.etag }, { headers })
   })
 }
 
 export async function DELETE(request: NextRequest) {
   return forOwner(request, async (_, stored) => {
-    if (stored) await del(PATH, { abortSignal: AbortSignal.timeout(7000) })
+    try {
+      if (stored) await del(PATH, { abortSignal: AbortSignal.timeout(7000) })
+    } finally {
+      rememberOwner(undefined)
+    }
     return NextResponse.json({ deleted: true }, { headers })
   })
 }

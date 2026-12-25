@@ -5,13 +5,13 @@ import type { IChartApi } from 'lightweight-charts'
 import useSWR from 'swr'
 import Chips from '@/components/ui/Chips'
 import { chartTheme, themeColor } from '@/lib/chart/theme'
-import { upToNow, usePortfolioHoldings } from '@/lib/hooks/usePortfolioHoldings'
+import { upToNow, type PortfolioHoldings } from '@/lib/hooks/usePortfolioHoldings'
 import { useTheme } from '@/lib/hooks/useTheme'
 import { closesUrl } from '@/lib/markets'
 import type { FxRatesToPln } from '@/lib/utils/currency'
 import { fetcher } from '@/lib/utils/fetcher'
 import { formatCurrency, formatDay, localDay } from '@/lib/utils/formatters'
-import { entryPurchases, isUsableQuote, marketComparison, portfolioHistory, totalGain } from '@/lib/utils/portfolio'
+import { entryPurchases, historyRange, isUsableQuote, marketComparison, portfolioHistory, totalGain } from '@/lib/utils/portfolio'
 import type { AssetPrice, DailyClose, PortfolioCurrency, WatchlistEntry } from '@/types'
 
 const RANGES = [{ id: '1M', label: '1M' }, { id: '6M', label: '6M' }, { id: 'YTD', label: 'YTD' }, { id: '1R', label: '1R' }, { id: 'MAX', label: 'MAX' }] as const
@@ -33,12 +33,13 @@ function rangeStart(range: RangeId, today: string): string {
 
 interface PortfolioHistoryProps {
   entries: WatchlistEntry[]
-  quotes: Record<string, AssetPrice>
+  /** Prices and rates of the same entries. */
+  data: PortfolioHoldings
   baseCurrency: PortfolioCurrency
   fxRates: FxRatesToPln
 }
 
-export default function PortfolioHistory({ entries, quotes, baseCurrency, fxRates }: PortfolioHistoryProps) {
+export default function PortfolioHistory({ entries, data, baseCurrency, fxRates }: PortfolioHistoryProps) {
   const [range, setRange] = useState<RangeId>('MAX')
   const [hovered, setHovered] = useState<number | null>(null)
   const [marketId, setMarketId] = useState<MarketId>('ETFBW20TR.WA')
@@ -46,12 +47,10 @@ export default function PortfolioHistory({ entries, quotes, baseCurrency, fxRate
   const chartRef = useRef<HTMLDivElement>(null)
 
   const undated = entries.filter(entry => entryPurchases(entry).some(item => !item.date))
-  const { holdings, fx, firstDay, loading, error } = usePortfolioHoldings(entries, quotes, fxRates)
-  const history = useMemo(() => portfolioHistory(holdings, fx, baseCurrency, fxRates), [holdings, fx, baseCurrency, fxRates])
-  const points = useMemo(() => {
-    const start = rangeStart(range, localDay())
-    return history.filter(point => point.time >= start)
-  }, [history, range])
+  const { holdings, fx, failed, firstDay, loading, error } = data
+  // A total without a failed asset would look like a loss.
+  const history = useMemo(() => failed.length ? [] : portfolioHistory(holdings, fx, baseCurrency, fxRates), [failed, holdings, fx, baseCurrency, fxRates])
+  const { points, fromStart } = useMemo(() => historyRange(history, rangeStart(range, localDay()), firstDay ?? ''), [history, range, firstDay])
   const drawable = points.length > 1
 
   const market = MARKETS.find(item => item.id === marketId)!
@@ -63,8 +62,8 @@ export default function PortfolioHistory({ entries, quotes, baseCurrency, fxRate
   const comparison = useMemo(() => {
     if (!marketData) return null
     const [closes, [quote]] = marketData
-    return marketComparison(points, { currency: market.currency, closes: upToNow(closes, isUsableQuote(quote) ? quote.price : undefined) }, fx, baseCurrency, range === 'MAX')
-  }, [marketData, points, market, fx, baseCurrency, range])
+    return marketComparison(points, { currency: market.currency, closes: upToNow(closes, isUsableQuote(quote) ? quote.price : undefined) }, fx, baseCurrency, fromStart)
+  }, [marketData, points, fromStart, market, fx, baseCurrency])
 
   useEffect(() => {
     if (!drawable || !chartRef.current) return
@@ -106,7 +105,7 @@ export default function PortfolioHistory({ entries, quotes, baseCurrency, fxRate
   const position = hovered !== null && points[hovered] ? hovered : points.length - 1
   const shown = points[position]
   const first = points[0]
-  const result = shown && first ? totalGain(shown) - (range === 'MAX' ? 0 : totalGain(first)) : 0
+  const result = shown && first ? totalGain(shown) - (fromStart ? 0 : totalGain(first)) : 0
   const marketGain = comparison?.[position]?.gain
   const lead = marketGain === undefined ? 0 : result - marketGain
 
@@ -143,7 +142,8 @@ export default function PortfolioHistory({ entries, quotes, baseCurrency, fxRate
         )}
       </> : (
         <p className="mt-2 text-xs text-muted">
-          {error ? 'Nie udało się pobrać historii cen.' : loading ? 'Wczytuję historię…'
+          {failed.length ? `Nie udało się pobrać historii cen: ${failed.join(', ')}. Bez niej wykres byłby niepełny. Ponawiam co minutę.`
+            : error ? 'Nie udało się pobrać historii cen.' : loading ? 'Wczytuję historię…'
             : history.length === 1 ? 'Wykres pojawi się od drugiego dnia po zakupie.' : 'Brak pełnej historii cen dla tego zakresu.'}
         </p>
       )}

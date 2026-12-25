@@ -134,6 +134,30 @@ function usesTodaysRate(purchase: Purchase, currency: QuoteCurrency, base: Portf
   return (currency !== 'PLN' && !purchase.fxToPln) || (base !== 'PLN' && !purchase.ratesToPln?.[base])
 }
 
+/** Whether the gain on sold units was counted at today's rate, because a purchase or a sale has no rate of its day. */
+export function estimatedSaleFx(entry: WatchlistEntry, currency: QuoteCurrency, base: PortfolioCurrency): boolean {
+  return (matchSales(entryPurchases(entry), entry.sales) ?? [])
+    .some(({ purchase, sale }) => sale && (usesTodaysRate(purchase, currency, base) || usesTodaysRate(sale, currency, base)))
+}
+
+/** Currency of the transactions. A sold asset may have no quote any more, so the currency saved with them counts there. */
+export function entryCurrency(entry: WatchlistEntry, quote: AssetPrice | undefined): QuoteCurrency | undefined {
+  const currency = isUsableQuote(quote) ? quote.currency : heldPurchases(entry).length ? undefined : entry.currency
+  return isQuoteCurrency(currency) ? currency : undefined
+}
+
+/** Whole percentages of a total that add up to 100: the largest remainders are rounded up. */
+export function wholeShares(parts: number[]): number[] {
+  const total = parts.reduce((sum, part) => sum + part, 0)
+  if (!(total > 0)) return parts.map(() => 0)
+  const exact = parts.map(part => part / total * 100)
+  const shares = exact.map(Math.floor)
+  const missing = 100 - shares.reduce((sum, share) => sum + share, 0)
+  exact.map((share, i) => ({ i, rest: share - shares[i] })).sort((a, b) => b.rest - a.rest).slice(0, missing)
+    .forEach(({ i }) => { shares[i]++ })
+  return shares
+}
+
 /** Gain on sold units, or null when a rate is missing. */
 export function realizedGain(entry: WatchlistEntry, currency: QuoteCurrency, base: PortfolioCurrency, rates: FxRatesToPln): number | null {
   let gain = 0
@@ -265,6 +289,16 @@ export interface MarketPoint {
   value: number
   /** Gain since the first point, with what was taken out on the way. */
   gain: number
+}
+
+/**
+ * The part of the history that shows a range. It begins at the last close known on the start day, which may be older when markets were closed.
+ * `fromStart` is true when the portfolio began inside the range, so its result counts from the purchase cost, as for the whole history.
+ */
+export function historyRange(history: PortfolioPoint[], start: string, firstPurchase: string): { points: PortfolioPoint[]; fromStart: boolean } {
+  const first = Math.max(0, history.findLastIndex(point => point.time <= start))
+  // Prices can be known only from a later day than the first purchase, which then lies before the range.
+  return { points: history.slice(first), fromStart: first === 0 && firstPurchase >= start }
 }
 
 /** Gain on everything up to that day: held, sold and paid out. Money paid in is not a gain. */

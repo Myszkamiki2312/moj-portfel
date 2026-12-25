@@ -1,3 +1,4 @@
+import { unstable_cache } from 'next/cache'
 import { NextResponse } from 'next/server'
 import { getMockAISummary } from '@/lib/adapters/mock'
 import { getPrices } from '@/lib/adapters'
@@ -31,6 +32,7 @@ function buildPrompt(prices: AssetPrice[]): string {
   return (
     `Jesteś analitykiem rynku finansowego. Data: ${date}. ` +
     `Dostępny snapshot notowań: ${JSON.stringify(snapshot)}. ` +
+    'To stała lista wybranych aktywów, a nie cały rynek ani aktywa obserwowane przez czytelnika; tak ją opisuj. ' +
     'Napisz krótkie podsumowanie nastrojów rynkowych po polsku wyłącznie na podstawie tego snapshotu. ' +
     'Nie podawaj poziomów, wydarzeń, prognoz ani faktów, których nie ma w danych wejściowych. ' +
     'Jeżeli danych jest za mało, powiedz to wprost. ' +
@@ -57,43 +59,46 @@ async function loadPriceSnapshot(): Promise<AssetPrice[]> {
   }
 }
 
+const SUMMARY_SECONDS = 300
+const MAX_AGE_SECONDS = 900
+
+/** Groq (free) first, then Anthropic and OpenAI. Throws when none of them answers, so a failure is never cached. */
+async function generateSummary(prices: AssetPrice[]): Promise<SummaryText> {
+  const providers = [
+    { name: 'Groq', key: process.env.GROQ_API_KEY, summarize: fetchGroqSummary },
+    { name: 'Anthropic', key: process.env.ANTHROPIC_API_KEY, summarize: fetchAnthropicSummary },
+    { name: 'OpenAI', key: process.env.OPENAI_API_KEY, summarize: fetchOpenAISummary },
+  ]
+  for (const { name, key, summarize } of providers) {
+    if (!key) continue
+    try {
+      return await summarize(key, prices)
+    } catch (err) {
+      console.error(`${name} error:`, err)
+    }
+  }
+  throw new Error('No AI provider gave a summary')
+}
+
+let running: Promise<SummaryText> | undefined
+
+/** One summary for everybody. The CDN keeps a copy for each query string, so without this any made-up one would pay for a new summary. */
+async function sharedSummary(prices: AssetPrice[]): Promise<SummaryText> {
+  const generate = () => running ??= generateSummary(prices).finally(() => { running = undefined })
+  const summary = await unstable_cache(() => generate(), ['ai-summary'], { revalidate: SUMMARY_SECONDS })()
+  // Next gives an expired entry once more while it refreshes it, however old it is.
+  return Date.now() - Date.parse(summary.timestamp) > MAX_AGE_SECONDS * 1000 ? generate() : summary
+}
+
 export async function GET() {
-  const groqKey      = process.env.GROQ_API_KEY
-  const anthropicKey = process.env.ANTHROPIC_API_KEY
-  const openaiKey    = process.env.OPENAI_API_KEY
   const snapshot = await loadPriceSnapshot()
   const prices = snapshot.filter(price => !isSectorQuote(price))
   // Measured here so neither the model nor the rule-based text can invent them.
   const sectors = sectorPerformance(snapshot)
+  const hasProvider = process.env.GROQ_API_KEY || process.env.ANTHROPIC_API_KEY || process.env.OPENAI_API_KEY
+  const summary = hasProvider ? await sharedSummary(prices).catch(() => null) : null
 
-  const AI_CACHE = { headers: { 'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600' } }
-
-  // Kolejność: Groq (darmowy) → Anthropic → OpenAI → mock
-  if (groqKey) {
-    try {
-      return NextResponse.json({ ...await fetchGroqSummary(groqKey, prices), sectors }, AI_CACHE)
-    } catch (err) {
-      console.error('Groq error:', err)
-    }
-  }
-
-  if (anthropicKey) {
-    try {
-      return NextResponse.json({ ...await fetchAnthropicSummary(anthropicKey, prices), sectors }, AI_CACHE)
-    } catch (err) {
-      console.error('Anthropic error:', err)
-    }
-  }
-
-  if (openaiKey) {
-    try {
-      return NextResponse.json({ ...await fetchOpenAISummary(openaiKey, prices), sectors }, AI_CACHE)
-    } catch (err) {
-      console.error('OpenAI error:', err)
-    }
-  }
-
-  return NextResponse.json({ ...getMockAISummary(prices.length ? prices : undefined), sectors }, {
+  return NextResponse.json({ ...summary ?? getMockAISummary(prices.length ? prices : undefined), sectors }, {
     headers: { 'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600' },
   })
 }

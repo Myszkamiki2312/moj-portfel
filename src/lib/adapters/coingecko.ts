@@ -1,4 +1,4 @@
-import type { AssetPrice, OHLCBar } from '@/types'
+import type { AssetPrice, DailyClose, OHLCBar } from '@/types'
 import { fetchFresh } from '@/lib/utils/fetchFresh'
 
 const BASE = 'https://api.coingecko.com/api/v3'
@@ -13,7 +13,7 @@ const COIN_IDS: Record<string, string> = {
   AVAX:  'avalanche-2',
   DOT:   'polkadot',
   MATIC: 'matic-network',
-  POL:   'matic-network',
+  POL:   'polygon-ecosystem-token',
   LINK:  'chainlink',
   DOGE:  'dogecoin',
   SHIB:  'shiba-inu',
@@ -94,6 +94,27 @@ export async function fetchCryptoPrices(symbols: string[]): Promise<AssetPrice[]
       }
     })
     .filter(Boolean) as AssetPrice[]
+}
+
+/** Daily closes of the last year. A point at midnight UTC closes the day before; the last point is the current price. */
+export async function fetchCryptoCloses(symbol: string): Promise<DailyClose[]> {
+  const id = getCoinId(symbol)
+  if (!id) throw new Error(`Unknown coin: ${symbol}`)
+
+  // CoinGecko sends one point a day only for periods above 90 days.
+  const res = await fetchFresh(`${BASE}/coins/${id}/market_chart?vs_currency=usd&days=365`, 300, {
+    headers: headers(),
+    signal: AbortSignal.timeout(10000),
+  })
+  if (!res.ok) throw new Error(`CoinGecko closes ${res.status}`)
+  const prices: unknown = (await res.json())?.prices
+  if (!Array.isArray(prices)) throw new Error('CoinGecko closes: unexpected response format')
+
+  const closes = new Map<string, number>()
+  for (const [time, price] of prices as [number, number][]) {
+    if (Number.isFinite(time) && Number.isFinite(price) && price > 0) closes.set(new Date(time - 1).toISOString().slice(0, 10), price)
+  }
+  return [...closes].map(([time, close]) => ({ time, close }))
 }
 
 export async function fetchCryptoOHLC(

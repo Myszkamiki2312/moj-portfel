@@ -5,13 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OHLCBar } from '@/types'
 import CandlestickChart from './CandlestickChart'
 
-const { areaData, volumeData, markers, lineData } = vi.hoisted(() => ({ areaData: vi.fn(), volumeData: vi.fn(), markers: vi.fn(), lineData: vi.fn() }))
-
-vi.mock('@/lib/store/useStore', () => {
+const { areaData, volumeData, markers, lineData, state } = vi.hoisted(() => ({
+  areaData: vi.fn(), volumeData: vi.fn(), markers: vi.fn(), lineData: vi.fn(),
   // One object, like the real store: a new watchlist per render would re-run the chart effects.
-  const state = { selectedSymbol: 'BTC', selectedType: 'crypto', watchlist: [], baseCurrency: 'PLN' }
-  return { useStore: (select = (value: unknown) => value) => select(state) }
-})
+  state: { selectedSymbol: 'BTC', selectedType: 'crypto', watchlist: [], baseCurrency: 'PLN' },
+}))
+
+vi.mock('@/lib/store/useStore', () => ({ useStore: (select = (value: unknown) => value) => select(state) }))
 
 vi.mock('lightweight-charts', () => ({
   ColorType: { Solid: 'solid' },
@@ -56,6 +56,7 @@ describe('CandlestickChart', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    state.selectedType = 'crypto'
     vi.stubGlobal('React', React)
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
     vi.stubGlobal('ResizeObserver', ResizeObserverStub)
@@ -146,5 +147,43 @@ describe('CandlestickChart', () => {
     expect(container.textContent).toContain('≈ 460,00 PLN')
     expect(container.textContent).toContain('Opóźnione')
     expect(container.textContent).toContain('CoinGecko + TradingView Scanner')
+  })
+
+  const quote = () => ({ symbol: 'BTC', name: 'Bitcoin', type: state.selectedType, price: 115, changePercent24h: 2, currency: 'USD', quality: 'delayed', lastUpdated: '2026-12-10T12:00:00Z' })
+  async function renderWithQuote(bars: OHLCBar[]) {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => Response.json(
+      url.startsWith('/api/chart') ? bars : url.startsWith('/api/prices') ? [quote()] : []
+    )))
+    await act(async () => {
+      root.render(<SWRConfig value={{ provider: () => new Map() }}><CandlestickChart /></SWRConfig>)
+    })
+  }
+
+  it('shows the price of the quote on every range, with the change of that range', async () => {
+    // Shares: after a closed session the last bar stays as it is.
+    state.selectedType = 'stock'
+    await renderWithQuote([candle, { ...candle, time: '2026-12-04', close: 121 }])
+    await vi.waitFor(() => expect(container.textContent).toContain('115,00USD'))
+    expect(container.textContent).toContain('+2,00%')
+    await act(async () => [...container.querySelectorAll('button')].find(button => button.textContent === '1M')?.click())
+    await vi.waitFor(() => expect(container.textContent).toContain('+10,00%'))
+    expect(container.textContent).toContain('115,00USD')
+    expect(container.textContent).toContain('Opóźnione')
+  })
+
+  it('labels the price also when the range has no history', async () => {
+    await renderWithQuote([])
+    await vi.waitFor(() => expect(container.textContent).toContain('Brak historii dla tego zakresu'))
+    expect(container.textContent).toContain('115,00USD')
+    expect(container.textContent).toContain('Opóźnione')
+    expect(container.textContent).not.toContain('Brak danych')
+  })
+
+  it('never puts a real price above demo history', async () => {
+    await renderWithQuote([{ ...candle, quality: 'demo' }, { ...candle, time: '2026-12-04', close: 121, quality: 'demo' }])
+    await vi.waitFor(() => expect(container.textContent).toContain('121,00'))
+    expect(container.textContent).toContain('Dane demo')
+    expect(container.textContent).not.toContain('115,00')
+    expect(container.textContent).not.toContain('dzisiaj')
   })
 })

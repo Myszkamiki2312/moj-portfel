@@ -206,3 +206,10 @@ it('keeps sales and refuses a file that sells more than was bought', () => {
   expect(parsePortfolioBackup(file(2)).watchlist[0]).toMatchObject({ quantity: 3, purchases: [{ fee: 4 }], sales: [{ date: '2026-02-05', quantity: 2, price: 90 }] })
   expect(() => parsePortfolioBackup(file(6))).toThrow('PKN.WA')
 })
+
+it('keeps a supported quote currency and drops anything else', () => {
+  const currencies = parsePortfolioBackup({ watchlist: [
+    { symbol: 'VOD', type: 'stock', currency: 'GBX' }, { symbol: 'AAPL', type: 'stock', currency: 'XXX' }, { symbol: 'MSFT', type: 'stock', currency: 5 }, { symbol: 'TSLA', type: 'stock' },
+  ] }).watchlist.map(entry => entry.currency)
+  expect(currencies).toEqual(['GBX', undefined, undefined, undefined])
+})

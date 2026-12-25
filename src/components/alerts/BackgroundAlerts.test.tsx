@@ -82,3 +82,60 @@ it('pairs on explicit click, suppresses local alerts and unsubscribes only after
     vi.unstubAllGlobals()
   }
 })
+
+async function watchDeletions(answer: (method: string) => Response, verify: (methods: () => string[], bodies: () => unknown[]) => Promise<void>) {
+  const original = useStore.getState()
+  const alert = (id: string) => ({ id, symbol: 'BTC', targetPrice: 100, currency: 'USD', direction: 'above' as const, active: true, triggered: false, createdAt: '' })
+  const fetchMock = vi.fn(async (_url: string, init?: RequestInit): Promise<Response> => answer(init?.method ?? 'GET'))
+  useStore.setState({
+    watchlist: [{ symbol: 'BTC', name: 'Bitcoin', type: 'crypto' }], alerts: [alert('one'), alert('two')],
+    backgroundAlertIds: [], pendingBackgroundAlertIds: [], backgroundTriggeredIds: [],
+  })
+  vi.stubGlobal('React', React)
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('fetch', fetchMock)
+  const root = createRoot(document.createElement('div'))
+  try {
+    await act(async () => root.render(<SWRConfig value={{ provider: () => new Map() }}><BackgroundAlerts quoteCurrencies={{}} /></SWRConfig>))
+    const changes = () => fetchMock.mock.calls.filter(([, init]) => init?.method)
+    await verify(() => changes().map(([, init]) => init!.method!), () => changes().map(([, init]) => init!.body && JSON.parse(String(init!.body))))
+  } finally {
+    await act(async () => root.unmount())
+    useStore.setState(original)
+    vi.unstubAllGlobals()
+  }
+}
+const keepOnly = (...ids: string[]) => act(async () => useStore.setState(state => ({ alerts: state.alerts.filter(alert => ids.includes(alert.id)) })))
+const paired = (...activeIds: string[]) => Response.json({ available: true, paired: true, publicKey: 'key', activeIds, triggeredIds: [] })
+
+it('takes an alert deleted on another device off the server, and stops with the last one', async () => {
+  let active = ['one', 'two']
+  await watchDeletions(method => {
+    if (method === 'PUT') active = ['one']
+    if (method === 'DELETE') active = []
+    return paired(...active)
+  }, async (methods, bodies) => {
+    expect(methods()).toEqual([])
+    await keepOnly('one')
+    expect(methods()).toEqual(['PUT'])
+    expect(bodies()).toEqual([{ alerts: [{ id: 'one', symbol: 'BTC', type: 'crypto', currency: 'USD', targetPrice: 100, direction: 'above' }] }])
+    await keepOnly()
+    expect(methods()).toEqual(['PUT', 'DELETE'])
+    expect(useStore.getState().backgroundAlertIds).toEqual([])
+  })
+})
+
+it('tries once for a change when the server fails', async () => {
+  await watchDeletions(method => method === 'PUT' ? new Response(null, { status: 503 }) : paired('one', 'two'), async methods => {
+    await keepOnly('one')
+    await act(async () => useStore.setState(state => ({ alerts: [...state.alerts] })))
+    expect(methods()).toEqual(['PUT'])
+  })
+})
+
+it('leaves alone alerts that this device never had', async () => {
+  await watchDeletions(() => paired('one', 'from-another-device'), async methods => {
+    await act(async () => useStore.setState(state => ({ alerts: [...state.alerts] })))
+    expect(methods()).toEqual([])
+  })
+})

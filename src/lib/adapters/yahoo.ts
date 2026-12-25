@@ -4,7 +4,8 @@ import type { ChartRange } from '@/lib/markets'
 
 const BASE = 'https://query1.finance.yahoo.com'
 
-// Yahoo Finance suffixes per exchange — tried automatically when base symbol returns no data
+// Yahoo Finance suffixes per exchange — tried automatically when base symbol returns no data.
+// Warsaw comes first, because quotes look for a symbol without a suffix there too (see candidatesFor in tradingview.ts).
 const EXCHANGE_SUFFIXES = ['.WA', '.DE', '.L', '.PA', '.MI', '.MC', '.AS', '.BR', '.LS', '.SW']
 
 interface YahooChart {
@@ -29,7 +30,9 @@ export async function fetchYahooChartRaw(ticker: string, params: string, revalid
     headers: { 'User-Agent': 'Mozilla/5.0' },
     signal: AbortSignal.timeout(6000),
   })
-  if (!res.ok) return null
+  // These answers mean that Yahoo has no such data. Any other one is a failure that says nothing about the ticker.
+  if ([400, 404, 422].includes(res.status)) return null
+  if (!res.ok) throw new Error(`Yahoo ${res.status}`)
   const json = await res.json()
   return json?.chart?.result?.[0] ?? null
 }
@@ -45,20 +48,21 @@ async function resolveYahooTicker(symbol: string, params: string): Promise<{ res
   // Don't try suffixes if symbol already contains a dot (already has an exchange suffix)
   if (symbol.includes('.')) return null
 
-  // Try all exchange suffixes in parallel — first valid response wins
-  try {
-    return await Promise.any(
-      EXCHANGE_SUFFIXES.map(async suffix => {
-        const result = await fetchYahooChartRaw(symbol + suffix, params)
-        if (result && (result.meta?.regularMarketPrice ?? 0) > 0) {
-          return { result, ticker: symbol + suffix }
-        }
-        throw new Error('no data')
-      })
-    )
-  } catch {
-    return null
+  // Try all exchange suffixes in parallel — first valid response in the order of the list wins.
+  // The fastest one, or the next one after a failure, could be another company on every request.
+  const attempts = EXCHANGE_SUFFIXES.map(suffix => fetchYahooChartRaw(symbol + suffix, params))
+  for (const attempt of attempts) attempt.catch(() => undefined)
+  for (const [i, attempt] of attempts.entries()) {
+    const result = await attempt
+    if (result && (result.meta?.regularMarketPrice ?? 0) > 0) return { result, ticker: symbol + EXCHANGE_SUFFIXES[i] }
   }
+  return null
+}
+
+/** Match TradingView's GBX for sterling quotes expressed in pence. */
+function normalizedCurrency(currency: string | undefined): string | undefined {
+  const raw = currency?.trim()
+  return raw === 'GBp' ? 'GBX' : raw?.toUpperCase()
 }
 
 export function previousYahooClose(chart: YahooChart, current: number): number {
@@ -93,7 +97,7 @@ const OTHER_EXCHANGE_SECONDS = 15 * 60
 export async function withYahooPrice(quote: AssetPrice, ticker = quote.symbol): Promise<AssetPrice> {
   const chart = await fetchYahooChartRaw(ticker, 'interval=1d&range=2d', 0).catch(() => null)
   const { regularMarketPrice: price, regularMarketTime: time, currency } = chart?.meta ?? {}
-  if (!chart || !price || !time || currency !== quote.currency) return quote
+  if (!chart || !price || !time || normalizedCurrency(currency) !== quote.currency) return quote
   const elsewhere = ticker !== quote.symbol
   const age = Date.now() / 1000 - time
   if (age > (elsewhere ? OTHER_EXCHANGE_SECONDS : SESSION_SECONDS)) return quote
@@ -118,12 +122,10 @@ export async function fetchYahooQuote(symbol: string): Promise<AssetPrice | null
 
     const { result } = resolved
     const meta = result.meta
-    const rawCurrency = meta?.currency?.trim()
+    const currency = normalizedCurrency(meta?.currency)
     const rawPrice = meta?.regularMarketPrice
-    if (!rawCurrency || !rawPrice) return null
+    if (!currency || !rawPrice) return null
 
-    // Match TradingView's GBX for sterling quotes expressed in pence.
-    const currency = rawCurrency === 'GBp' ? 'GBX' : rawCurrency.toUpperCase()
     const current = rawPrice
     const prev = previousYahooClose(result, current)
     const change = current - prev

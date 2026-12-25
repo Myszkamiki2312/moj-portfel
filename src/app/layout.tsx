@@ -5,7 +5,6 @@ import './globals.css'
 const sans = Inter({ subsets: ['latin', 'latin-ext'], variable: '--font-sans' })
 
 export const metadata: Metadata = {
-  title: 'Mój Portfel — notowania i inwestycje',
   description: 'Prosty dashboard finansowy — akcje, krypto, wiadomości, kalendarz ekonomiczny.',
   manifest: '/manifest.webmanifest',
   icons: { icon: '/icon.svg', apple: '/icon-192.png' },

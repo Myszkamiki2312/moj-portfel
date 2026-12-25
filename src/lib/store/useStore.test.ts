@@ -165,7 +165,7 @@ describe('useStore watchlist actions', () => {
   })
 
   it('updateWatchlistEntry patches only the given fields', () => {
-    useStore.getState().updateWatchlistEntry('BTC', { quantity: 2, avgPrice: 50000, purchaseFxRateToPln: undefined })
+    useStore.getState().updateWatchlistEntry({ symbol: 'BTC', type: 'crypto' }, { quantity: 2, avgPrice: 50000, purchaseFxRateToPln: undefined })
     const entry = useStore.getState().watchlist.find(w => w.symbol === 'BTC')
     expect(entry?.quantity).toBe(2)
     expect(entry?.avgPrice).toBe(50000)
@@ -173,7 +173,7 @@ describe('useStore watchlist actions', () => {
   })
 
   it('updateWatchlistEntry is a no-op for an unknown symbol', () => {
-    useStore.getState().updateWatchlistEntry('DOES_NOT_EXIST', { quantity: 5 })
+    useStore.getState().updateWatchlistEntry({ symbol: 'DOES_NOT_EXIST', type: 'stock' }, { quantity: 5 })
     expect(useStore.getState().watchlist).toHaveLength(1)
   })
 })

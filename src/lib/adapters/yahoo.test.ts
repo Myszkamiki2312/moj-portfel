@@ -65,6 +65,26 @@ describe('fetchYahooQuote', () => {
     expect(quote?.price).toBe(100)
   })
 
+  it('chooses the exchange by the order of the list, not by the fastest answer', async () => {
+    const named = (longName: string) => jsonResponse(chartResult({ meta: { regularMarketPrice: 100, currency: 'EUR', longName } }))
+    vi.mocked(fetch).mockImplementation(async url => {
+      if (String(url).includes('/SYM.DE?')) return named('German')
+      if (!String(url).includes('/SYM.WA?')) return { ...jsonResponse({}, false), status: 404 } as Response
+      await new Promise(resolve => setTimeout(resolve, 10))
+      return named('Polish')
+    })
+    expect((await fetchYahooQuote('SYM'))?.name).toBe('Polish')
+  })
+
+  it.each(['/SYM?', '/SYM.WA?'])('does not take another company while %s is failing', async failing => {
+    vi.mocked(fetch).mockImplementation(async url => {
+      if (String(url).includes('/SYM.DE?')) return jsonResponse(chartResult({ meta: { regularMarketPrice: 100, currency: 'EUR' } }))
+      return { ...jsonResponse({}, false), status: String(url).includes(failing) ? 429 : 404 } as Response
+    })
+    expect(await fetchYahooQuote('SYM')).toBeNull()
+    await expect(fetchYahooCloses('SYM', 2026)).rejects.toThrow('Yahoo 429')
+  })
+
   it('returns null when every suffix attempt fails', async () => {
     ;(fetch as ReturnType<typeof vi.fn>).mockResolvedValue(jsonResponse({ chart: { result: [null] } }))
     const quote = await fetchYahooQuote('NOPE')
@@ -203,6 +223,14 @@ describe('withYahooPrice', () => {
     expect(await withYahooPrice(home, 'KOd.XD')).toBe(home)
     answer(3, { regularMarketPrice: 50 })
     expect(await withYahooPrice(home, 'KOd.XD')).toBe(home)
+  })
+
+  it('matches London prices, which Yahoo gives in GBp and the quote in GBX', async () => {
+    const london = { ...delayed, symbol: 'VOD.L', currency: 'GBX', price: 98, change24h: 2 }
+    answer(3, { currency: 'GBp' })
+    expect(await withYahooPrice(london, 'VODl.XC')).toMatchObject({ price: 99, currency: 'GBX', quality: 'live' })
+    answer(3, { currency: 'GBP' })
+    expect(await withYahooPrice(london, 'VODl.XC')).toBe(london)
   })
 
   it('keeps the quote when Yahoo has an older session, another currency or fails', async () => {

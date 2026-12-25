@@ -18,7 +18,7 @@ const SECTORS: Record<string, string> = {
   'Electronic Technology': 'Elektronika', 'Energy Minerals': 'Paliwa', Finance: 'Finanse', 'Health Services': 'Usługi medyczne',
   'Health Technology': 'Technologie medyczne', 'Industrial Services': 'Usługi przemysłowe', 'Non-Energy Minerals': 'Metale i surowce',
   'Process Industries': 'Przemysł przetwórczy', 'Producer Manufacturing': 'Produkcja przemysłowa', 'Retail Trade': 'Handel',
-  'Technology Services': 'Usługi technologiczne', Transportation: 'Transport', Utilities: 'Energetyka',
+  'Technology Services': 'Usługi technologiczne', Transportation: 'Transport', Utilities: 'Energetyka', Government: 'Sektor publiczny', Miscellaneous: 'Różne',
 }
 
 export default function AssetDetails() {
@@ -53,7 +53,8 @@ export default function AssetDetails() {
     ['Beta (rok)', decimal(data.beta)],
     ['Najbliższe wyniki', data.nextEarnings && new Date(data.nextEarnings).toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' })],
     ['Giełda', data.exchange],
-    ['Sektor', data.sector && (SECTORS[data.sector] ?? data.sector)],
+    // For currencies and commodities it is only a category of the data source.
+    ['Sektor', !marketInstrument(symbol) && data.sector && (SECTORS[data.sector] ?? data.sector)],
     ['Kraj', data.country && COUNTRIES.of(data.country)],
     ['Pracownicy', data.employees?.toLocaleString('pl-PL')],
   ] as [string, string | number | false | undefined][]).filter(([, value]) => value)

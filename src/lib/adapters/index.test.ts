@@ -3,6 +3,7 @@ import type { AssetPrice, OHLCBar } from '@/types'
 
 vi.mock('./coingecko', () => ({
   fetchCryptoPrices: vi.fn(),
+  fetchCryptoCloses: vi.fn(),
   fetchCryptoOHLC: vi.fn(),
   getCoinId: vi.fn(),
 }))
@@ -13,6 +14,7 @@ vi.mock('./finnhub', () => ({
 vi.mock('./yahoo', () => ({
   fetchYahooQuote: vi.fn(),
   fetchYahooOHLC: vi.fn(),
+  fetchYahooRange: vi.fn(),
   withYahooPrice: vi.fn(),
 }))
 vi.mock('@/lib/utils/marketHours', () => ({ getNyseSession: vi.fn(() => 'closed') }))
@@ -24,13 +26,14 @@ vi.mock('./tradingview', () => ({
   fetchTradingViewPrices: vi.fn(),
 }))
 
-import { fetchCryptoPrices, fetchCryptoOHLC, getCoinId } from './coingecko'
+import { fetchCryptoCloses, fetchCryptoPrices, fetchCryptoOHLC, getCoinId } from './coingecko'
 import { fetchStockQuote, fetchStockOHLC } from './finnhub'
-import { fetchYahooQuote, fetchYahooOHLC, withYahooPrice } from './yahoo'
+import { fetchYahooQuote, fetchYahooOHLC, fetchYahooRange, withYahooPrice } from './yahoo'
 import { getNyseSession } from '@/lib/utils/marketHours'
 import { getMockPrices, getMockOHLC } from './mock'
 import { fetchTradingViewPrices } from './tradingview'
-import { getPrices, getOHLC } from './index'
+import { chartRange } from '@/lib/markets'
+import { getDailyCloses, getHistory, getPrices, getOHLC } from './index'
 
 const price = (symbol: string, overrides: Partial<AssetPrice> = {}): AssetPrice => ({
   symbol, name: symbol, price: 1, change24h: 0, changePercent24h: 0, turnover24h: 0,
@@ -228,6 +231,33 @@ describe('getOHLC', () => {
 
     expect(await getOHLC('CDR.WA', 'stock')).toEqual([bar('2026-03-01')])
     expect(fetchYahooOHLC).toHaveBeenCalledWith('CDR.WA', 90)
+  })
+})
+
+describe('getHistory', () => {
+  beforeEach(() => { vi.mocked(getMockOHLC).mockReturnValue([]) })
+  afterEach(() => { vi.clearAllMocks() })
+
+  it('gives no history instead of joining bars that are years apart', async () => {
+    vi.mocked(fetchYahooRange).mockResolvedValue([bar('2019-07-22'), bar('2026-12-23')])
+    expect(await getHistory('WIG.WA', 'stock', chartRange('MAX'))).toEqual([])
+  })
+
+  it('keeps the few bars of a young company and a suspension of a few months', async () => {
+    const young = [bar('2026-11-01'), bar('2026-12-01')]
+    vi.mocked(fetchYahooRange).mockResolvedValue(young)
+    expect(await getHistory('NEW.WA', 'stock', chartRange('MAX'))).toEqual(young)
+    const suspended = [bar('2026-01-01'), bar('2026-06-01'), bar('2026-07-01')]
+    vi.mocked(fetchYahooRange).mockResolvedValue(suspended)
+    expect(await getHistory('OLD.WA', 'stock', chartRange('MAX'))).toEqual(suspended)
+  })
+})
+
+describe('getDailyCloses', () => {
+  it('takes real daily closes for a coin without a Yahoo ticker', async () => {
+    vi.mocked(getCoinId).mockReturnValue('uniswap')
+    vi.mocked(fetchCryptoCloses).mockResolvedValue([{ time: '2026-12-22', close: 4.4 }])
+    expect(await getDailyCloses('UNI', 'crypto', 2026)).toEqual([{ time: '2026-12-22', close: 4.4 }])
   })
 })
 

@@ -14,6 +14,10 @@ const DEFAULT_WATCHLIST: WatchlistEntry[] = [
   { symbol: 'XRP', name: 'XRP', type: 'crypto', coinId: 'ripple' },
 ]
 
+const STORAGE_KEY = 'bloomberg-dashboard'
+
+type TransactionPatch = Pick<WatchlistEntry, 'purchases' | 'sales' | 'quantity' | 'avgPrice' | 'purchaseFxRateToPln' | 'currency'>
+
 export type Section = 'market' | 'portfolio' | 'news'
 
 interface AppStore {
@@ -40,9 +44,10 @@ interface AppStore {
   createList: (name: string) => void
   deleteList: (name: string) => void
   toggleInList: (symbol: string, name: string) => void
-  addToWatchlist: (entry: WatchlistEntry) => void
+  /** True when an entry with this symbol and type is on the list afterwards; false when another type holds the symbol. */
+  addToWatchlist: (entry: WatchlistEntry) => boolean
   removeFromWatchlist: (symbol: string) => void
-  updateWatchlistEntry: (symbol: string, patch: Pick<WatchlistEntry, 'purchases' | 'sales' | 'quantity' | 'avgPrice' | 'purchaseFxRateToPln'>) => void
+  updateWatchlistEntry: (asset: Pick<WatchlistEntry, 'symbol' | 'type'>, patch: TransactionPatch) => void
   setBaseCurrency: (currency: PortfolioCurrency) => void
   replacePortfolioState: (state: {
     watchlist: WatchlistEntry[]
@@ -63,6 +68,21 @@ function markBackgroundTriggers(alerts: PriceAlert[], triggeredIds: string[]): P
   const triggered = new Set(triggeredIds)
   if (!alerts.some(alert => triggered.has(alert.id) && (alert.active || !alert.triggered))) return alerts
   return alerts.map(alert => triggered.has(alert.id) ? { ...alert, active: false, triggered: true } : alert)
+}
+
+/** The saved fields that all open tabs have in common. The selected asset belongs to each tab. */
+function sharedState(state: AppStore) {
+  return {
+    watchlist: state.watchlist,
+    lists: state.lists,
+    alerts: state.alerts,
+    backgroundAlertIds: state.backgroundAlertIds,
+    pendingBackgroundAlertIds: state.pendingBackgroundAlertIds,
+    backgroundTriggeredIds: state.backgroundTriggeredIds,
+    baseCurrency: state.baseCurrency,
+    backedUp: state.backedUp,
+    cloud: state.cloud,
+  }
 }
 
 export const useStore = create<AppStore>()(
@@ -101,9 +121,10 @@ export const useStore = create<AppStore>()(
 
       addToWatchlist: entry => {
         const { watchlist } = get()
-        if (!watchlist.find(w => w.symbol === entry.symbol)) {
-          set({ watchlist: [...watchlist, entry] })
-        }
+        const existing = watchlist.find(w => w.symbol === entry.symbol)
+        if (existing) return existing.type === entry.type
+        set({ watchlist: [...watchlist, entry] })
+        return true
       },
 
       removeFromWatchlist: symbol =>
@@ -116,11 +137,11 @@ export const useStore = create<AppStore>()(
           return { watchlist: next, ...newSelected }
         }),
 
-      updateWatchlistEntry: (symbol, patch) =>
+      updateWatchlistEntry: ({ symbol, type }, patch) =>
         set(s => ({
           backedUp: false,
           watchlist: s.watchlist.map(w =>
-            w.symbol === symbol ? { ...w, ...patch } : w
+            w.symbol === symbol && w.type === type ? { ...w, ...patch } : w
           ),
         })),
 
@@ -233,20 +254,36 @@ export const useStore = create<AppStore>()(
       },
     }),
     {
-      name: 'bloomberg-dashboard',
+      name: STORAGE_KEY,
       partialize: state => ({
-        watchlist: state.watchlist,
-        lists: state.lists,
-        alerts: state.alerts,
-        backgroundAlertIds: state.backgroundAlertIds,
-        pendingBackgroundAlertIds: state.pendingBackgroundAlertIds,
-        backgroundTriggeredIds: state.backgroundTriggeredIds,
+        ...sharedState(state),
         selectedSymbol: state.selectedSymbol,
         selectedType: state.selectedType,
-        baseCurrency: state.baseCurrency,
-        backedUp: state.backedUp,
-        cloud: state.cloud,
       }),
     }
   )
 )
+
+/**
+ * Takes over what another tab saved; otherwise the next change here would write this tab's old copy over it.
+ * Setting the state saves it again, so equal content must change nothing: two tabs would answer each other forever.
+ */
+function adoptSavedState() {
+  let saved: Partial<AppStore> | undefined
+  try {
+    saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null')?.state
+  } catch {
+    return
+  }
+  if (!Array.isArray(saved?.watchlist)) return
+  const current = useStore.getState()
+  const next = sharedState({ ...current, ...saved })
+  if (JSON.stringify(next) !== JSON.stringify(sharedState(current))) useStore.setState(next)
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', event => { if (event.key === STORAGE_KEY) adoptSavedState() })
+  // A frozen page gets no storage events.
+  window.addEventListener('pageshow', adoptSavedState)
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') adoptSavedState() })
+}

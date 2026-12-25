@@ -3,6 +3,7 @@ import { useState } from 'react'
 import useSWR from 'swr'
 import { clsx } from 'clsx'
 import { closesUrl } from '@/lib/markets'
+import { symbolTaken } from '@/lib/store/symbolTaken'
 import { useStore } from '@/lib/store/useStore'
 import { isQuoteCurrency, type FxRatesToPln } from '@/lib/utils/currency'
 import { fetcher } from '@/lib/utils/fetcher'
@@ -17,6 +18,13 @@ const WORDS = {
   purchase: { genitive: 'zakupu', accusative: 'zakup' },
   sale: { genitive: 'sprzedaży', accusative: 'sprzedaż' },
 }
+
+/** The same transaction, also after a copy from another tab or the cloud, which moves rows and rebuilds objects. */
+function sameTransaction(a: Purchase, b: Purchase): boolean {
+  const content = (item: Purchase) => JSON.stringify([item.date, item.quantity, item.price, item.fxToPln, item.fee || 0, item.ratesToPln?.USD, item.ratesToPln?.EUR])
+  return content(a) === content(b)
+}
+
 const formatAmount = (value: number) => value.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
 const formatQuantity = (value: number) => value.toLocaleString('pl-PL', { maximumFractionDigits: 8 })
 
@@ -36,7 +44,7 @@ export default function PurchaseEditor({ entry, quote, fxRates, dividends = [], 
   const held = heldPurchases(entry).reduce((sum, item) => sum + item.quantity, 0)
   const today = localDay()
   const [side, setSide] = useState<Side>('purchase')
-  const [editing, setEditing] = useState<number | null>(null)
+  const [editing, setEditing] = useState<Purchase | null>(null)
   const words = WORDS[side]
   const [date, setDate] = useState(today)
   const [quantityText, setQuantityText] = useState('')
@@ -78,15 +86,32 @@ export default function PurchaseEditor({ entry, quote, fxRates, dividends = [], 
     setError(null)
   }
 
-  const store = (nextPurchases: Purchase[], nextSales: Sale[]) => {
+  /** Adds `item`, puts it in the place of `original`, or removes `original` when there is no item. */
+  const store = (of: Side, original: Purchase | null, item?: Sale) => {
+    const taken = symbolTaken(useStore.getState().watchlist, entry.symbol, entry.type)
+    if (taken) return setError(taken)
+    // Another tab or the cloud may have changed the list since it was drawn.
+    const latest = useStore.getState().watchlist.find(other => other.symbol === entry.symbol) ?? entry
+    const change = <T extends Purchase>(items: T[], changed: T | undefined) => {
+      if (!original) return changed ? [...items, changed] : items
+      const index = items.findIndex(other => sameTransaction(other, original))
+      return index < 0 ? null : items.flatMap((other, i) => i !== index ? other : changed ?? [])
+    }
+    const nextPurchases = of === 'purchase' ? change(entryPurchases(latest), item) : entryPurchases(latest)
+    const nextSales = of === 'sale' ? change(latest.sales ?? [], item) : latest.sales ?? []
+    if (!nextPurchases || !nextSales) return setError('Tej transakcji już nie ma na liście: zmieniła ją inna karta lub inne urządzenie. Nic nie zapisano.')
     if (!matchSales(nextPurchases, nextSales)) return setError('Sprzedaż nie może być większa niż liczba sztuk posiadanych w tym dniu.')
-    addToWatchlist({ symbol: entry.symbol, name: entry.name, type: entry.type })
+    if (!addToWatchlist({ symbol: entry.symbol, name: entry.name, type: entry.type })) return
     // Asks the browser not to clear this site's data when it runs out of space.
     void navigator.storage?.persist?.().catch(() => undefined)
-    updateWatchlistEntry(entry.symbol, transactionFields(nextPurchases, nextSales))
+    const known = isQuoteCurrency(currency) && quote?.quality !== 'demo' ? currency : latest.currency
+    updateWatchlistEntry(entry, { ...transactionFields(nextPurchases, nextSales), currency: nextPurchases.length ? known : undefined })
     reset()
   }
-  const without = <T,>(items: T[], index: number) => items.filter((_, other) => other !== index)
+  const remove = (of: Side, item: Purchase) => {
+    const what = `${WORDS[of].accusative}${item.date ? ` z dnia ${formatDay(item.date)}` : ' bez daty'}: ${formatQuantity(item.quantity)} × ${formatPrice(item.price)}`
+    if (window.confirm(`Usunąć ${what}?`)) store(of, item)
+  }
 
   const save = () => {
     const quantity = parseFloat(quantityText)
@@ -98,16 +123,13 @@ export default function PurchaseEditor({ entry, quote, fxRates, dividends = [], 
     if (!isPositiveFinite(price)) return setError(`Podaj dodatnią cenę ${words.genitive}.`)
     if (!isPositiveFinite(fxToPln)) return setError(`Podaj dodatni kurs ${words.genitive} do PLN.`)
     if (!(fee >= 0)) return setError('Prowizja nie może być ujemna.')
-    const saved: Sale = { date, quantity, price, fxToPln, ...(fee ? { fee } : {}), ratesToPln: { ...(usd ? { USD: usd } : {}), ...(eur ? { EUR: eur } : {}) } }
-    const put = <T,>(items: T[], item: T) => editing === null ? [...items, item] : items.map((other, i) => i === editing ? item : other)
-    if (side === 'purchase') store(put(purchases, saved), sales)
-    else store(purchases, put(sales, saved))
+    const saved: Sale = { date, quantity, price, fxToPln, ...(fee ? { fee } : {}), ratesToPln: { ...(editing?.date === date ? editing.ratesToPln : {}), ...(usd ? { USD: usd } : {}), ...(eur ? { EUR: eur } : {}) } }
+    store(side, editing, saved)
   }
 
-  const edit = (of: Side, index: number) => {
-    const item = of === 'purchase' ? purchases[index] : sales[index]
+  const edit = (of: Side, item: Purchase) => {
     setSide(of)
-    setEditing(index)
+    setEditing(item)
     setDate(item.date ?? '')
     setQuantityText(String(item.quantity))
     setPriceText(String(item.price))
@@ -130,12 +152,14 @@ export default function PurchaseEditor({ entry, quote, fxRates, dividends = [], 
     const change = of === 'purchase' && isUsableQuote(quote) ? (quote.price / item.price - 1) * 100 : undefined
     const label = `${WORDS[of].accusative} ${i + 1}`
     return (
-      <li key={`${of}-${i}`} className={clsx('flex items-center gap-2 border-b border-line py-1.5', side === of && editing === i && 'font-medium')}>
+      <li key={`${of}-${i}`} className={clsx('flex items-center gap-2 border-b border-line py-1.5', side === of && editing && sameTransaction(item, editing) && 'font-medium')}>
         <span className={clsx('w-[84px] shrink-0', !item.date && 'text-warn')}>{item.date ? formatDay(item.date) : 'Bez daty'}</span>
         <span className="num min-w-0 flex-1">{of === 'sale' && 'Sprzedaż '}{formatQuantity(item.quantity)} × {formatPrice(item.price)}{item.fee ? <span className="text-muted"> · prowizja {formatAmount(item.fee)}</span> : null}</span>
         {change !== undefined && <span title={`Zmiana ceny w ${currency}, bez kursu waluty`} className={clsx('num', change >= 0 ? 'text-up' : 'text-down')}>{formatPercent(change, 1)}</span>}
-        <button type="button" onClick={() => edit(of, i)} aria-label={`Edytuj ${label}`} className="px-1 text-muted hover:text-accent">✎</button>
-        <button type="button" onClick={() => of === 'purchase' ? store(without(purchases, i), sales) : store(purchases, without(sales, i))} aria-label={`Usuń ${label}`} className="px-1 text-muted hover:text-down">✕</button>
+        <span className="-my-1.5 -mr-2 flex shrink-0">
+          <button type="button" onClick={() => edit(of, item)} aria-label={`Edytuj ${label}`} className="h-8 w-8 text-muted hover:text-accent">✎</button>
+          <button type="button" onClick={() => remove(of, item)} aria-label={`Usuń ${label}`} className="h-8 w-8 text-muted hover:text-down">✕</button>
+        </span>
       </li>
     )
   }

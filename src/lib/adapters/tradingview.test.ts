@@ -48,6 +48,14 @@ describe('fetchTradingViewPrices', () => {
     expect(result[0].currency).toBe('USD') // USDT normalized to USD
   })
 
+  it('never calls a share live: exchanges report "streaming" also after the close', async () => {
+    vi.mocked(fetch).mockResolvedValue(jsonResponse({ data: [scanRow('LSE:LIVE1'), scanRow('COINBASE:LIVE1USD'), scanRow('FX_IDC:USDPLN')] }))
+    const result = await fetchTradingViewPrices([
+      { symbol: 'LIVE1.L', type: 'stock' }, { symbol: 'LIVE1', type: 'crypto' }, { symbol: 'USDPLN=X', type: 'stock' },
+    ])
+    expect(result.map(item => item.quality)).toEqual(['delayed', 'live', 'live'])
+  })
+
   it('omits a symbol when none of its candidate tickers are found', async () => {
     ;(fetch as ReturnType<typeof vi.fn>).mockResolvedValue(jsonResponse({ data: [] }))
     const result = await fetchTradingViewPrices([{ symbol: 'NOPE4', type: 'stock' }])

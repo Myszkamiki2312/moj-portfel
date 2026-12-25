@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AssetPrice, WatchlistEntry } from '@/types'
 import type { FxRatesToPln } from './currency'
-import { calculatePosition, closeOn, dividendIncome, entryPurchases, portfolioHistory, transactionFields, matchSales, realizedGain, marketComparison, totalGain } from './portfolio'
+import { calculatePosition, closeOn, dividendIncome, entryCurrency, entryPurchases, estimatedSaleFx, historyRange, portfolioHistory, transactionFields, matchSales, realizedGain, marketComparison, totalGain, wholeShares } from './portfolio'
 
 const entry: WatchlistEntry = { symbol: 'AAPL', name: 'Apple', type: 'stock' }
 const quote = { symbol: 'AAPL', price: 150, currency: 'USD', quality: 'delayed' } as AssetPrice
@@ -152,4 +152,49 @@ describe('marketComparison', () => {
     expect(marketComparison(points, index(100, 110), {}, 'PLN', true)).toBeNull()
     expect(marketComparison(points.slice(1), { ...index(100, 110), currency: 'USD' }, {}, 'PLN', true)).toBeNull()
   })
+})
+
+describe('historyRange', () => {
+  const history = ['2025-12-29', '2025-12-30', '2026-01-02', '2026-01-05'].map((time, i) => ({ time, value: 100 + i, cost: 100, realized: 0 }))
+
+  it('starts from the last close before a day on which markets were closed', () => {
+    expect(historyRange(history, '2025-12-31', '2025-12-29')).toEqual({ points: history.slice(1), fromStart: false })
+  })
+
+  it('counts from the purchase cost when the portfolio began inside the range, as for the whole history', () => {
+    expect(historyRange(history.slice(2), '2025-12-31', '2026-01-02')).toEqual({ points: history.slice(2), fromStart: true })
+    expect(historyRange(history, '', '2025-12-29')).toEqual({ points: history, fromStart: true })
+  })
+
+  it('does not count from the cost of a purchase older than the range when prices are known only from a later day', () => {
+    expect(historyRange(history.slice(2), '2025-12-31', '2024-05-01').fromStart).toBe(false)
+    expect(historyRange([], '2025-12-31', '2024-05-01').points).toEqual([])
+  })
+})
+
+describe('sold positions without a quote', () => {
+  const purchases = [{ date: '2026-01-02', quantity: 1, price: 100, fxToPln: 4 }]
+  const sales = [{ date: '2026-01-06', quantity: 1, price: 150 }]
+
+  it('use the currency saved with the transactions, but held ones need a quote', () => {
+    const sold = { ...entry, purchases, sales, currency: 'USD' }
+    expect(entryCurrency(sold, undefined)).toBe('USD')
+    expect(entryCurrency({ ...sold, currency: undefined }, undefined)).toBeUndefined()
+    expect(entryCurrency({ ...sold, sales: undefined }, undefined)).toBeUndefined()
+    expect(entryCurrency(sold, { ...quote, currency: 'EUR' })).toBe('EUR')
+  })
+
+  it('report a gain counted at the rate of today', () => {
+    expect(estimatedSaleFx({ ...entry, purchases, sales }, 'USD', 'PLN')).toBe(true)
+    expect(estimatedSaleFx({ ...entry, purchases, sales: [{ ...sales[0], fxToPln: 4 }] }, 'USD', 'PLN')).toBe(false)
+    expect(estimatedSaleFx({ ...entry, purchases: [{ ...purchases[0], fxToPln: undefined }] }, 'USD', 'PLN')).toBe(false)
+  })
+})
+
+it('rounds shares so that they add up to 100', () => {
+  expect(wholeShares([1, 1, 1])).toEqual([34, 33, 33])
+  expect(wholeShares([996, 4])).toEqual([100, 0])
+  expect(wholeShares([12.5, 12.5, 75]).reduce((sum, share) => sum + share)).toBe(100)
+  expect(wholeShares([0])).toEqual([0])
+  expect(wholeShares([])).toEqual([])
 })

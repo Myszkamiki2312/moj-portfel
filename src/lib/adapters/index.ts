@@ -1,5 +1,5 @@
 import type { AssetPrice, DailyClose, OHLCBar } from '@/types'
-import { fetchCryptoPrices, fetchCryptoOHLC, getCoinId } from './coingecko'
+import { fetchCryptoPrices, fetchCryptoCloses, fetchCryptoOHLC, getCoinId } from './coingecko'
 import { fetchStockQuote, fetchStockOHLC } from './finnhub'
 import { withYahooPrice, fetchYahooQuote, fetchYahooOHLC, fetchYahooRange, fetchYahooCloses } from './yahoo'
 import { marketInstrument, type ChartRange } from '@/lib/markets'
@@ -112,6 +112,13 @@ export async function getOHLC(symbol: string, type: 'stock' | 'crypto', days = 9
   return getMockOHLC(symbol, days)
 }
 
+// Yahoo has a single bar from 2019 and today's one for some Warsaw indices. A line between them would be made up.
+function hasLongGap(bars: OHLCBar[], range: ChartRange): boolean {
+  // Bars of the whole history are a month apart; shares can also be suspended for a few months.
+  const limit = (range.id === 'MAX' ? 365 : 100) * 86_400_000
+  return bars.some((bar, i) => i > 0 && Date.parse(bar.time) - Date.parse(bars[i - 1].time) > limit)
+}
+
 /** History for the chart. An empty result means no provider covers this range. */
 export async function getHistory(symbol: string, type: 'stock' | 'crypto', range: ChartRange): Promise<OHLCBar[]> {
   const demo = () => range.intraday || range.days > 365 ? [] : getMockOHLC(symbol, range.days)
@@ -119,7 +126,7 @@ export async function getHistory(symbol: string, type: 'stock' | 'crypto', range
 
   if (type === 'stock' || YAHOO_COINS.has(symbol)) {
     const bars = await fetchYahooRange(type === 'stock' ? symbol : `${symbol}-USD`, range)
-    if (bars.length > 1) return bars
+    if (bars.length > 1 && !hasLongGap(bars, range)) return bars
   }
   // Keyless CoinGecko history ends after a year.
   if (type === 'crypto' && getCoinId(symbol) && range.days <= 365) {
@@ -134,5 +141,5 @@ export async function getDailyCloses(symbol: string, type: 'stock' | 'crypto', y
   if (DEMO_MODE) return []
   if (type === 'stock') return fetchYahooCloses(symbol, year)
   if (YAHOO_COINS.has(symbol)) return fetchYahooCloses(`${symbol}-USD`, year)
-  return getCoinId(symbol) ? (await fetchCryptoOHLC(symbol, 365, 'day')).map(({ time, close }) => ({ time, close })) : []
+  return getCoinId(symbol) ? fetchCryptoCloses(symbol) : []
 }

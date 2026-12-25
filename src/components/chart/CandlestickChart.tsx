@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import useSWR from 'swr'
 import type { IChartApi, ISeriesApi, SeriesType } from 'lightweight-charts'
+import { symbolTaken } from '@/lib/store/symbolTaken'
 import { useStore } from '@/lib/store/useStore'
 import { useSelectedAsset } from '@/lib/hooks/useSelectedAsset'
 import type { AssetPrice, MarketIndex, NewsItem, OHLCBar, SymbolMatch } from '@/types'
@@ -15,7 +16,7 @@ import { chartTime, cleanBars, formatChartDate, nearestBarTime, timeKey, withLat
 import { chartTheme, themeColor } from '@/lib/chart/theme'
 import PurchaseEditor from '@/components/watchlist/PurchaseEditor'
 import { buildFxRates, convertMoney, isQuoteCurrency } from '@/lib/utils/currency'
-import { confirmRemoval } from '@/lib/utils/portfolio'
+import { confirmRemoval, isUsableQuote } from '@/lib/utils/portfolio'
 import { newsMatchesAsset } from '@/lib/utils/newsMatch'
 import { clsx } from 'clsx'
 
@@ -69,7 +70,10 @@ export default function CandlestickChart() {
   const setCompared = (items: Compared[]) => setComparison({ base: selectedSymbol, items })
   const [picking, setPicking] = useState(false)
   const [buying, setBuying] = useState<string | null>(null)
-  const watched = useStore(state => state.watchlist.find(entry => entry.symbol === selectedSymbol))
+  const assetKey = `${selectedType}:${selectedSymbol}`
+  const watched = useStore(state => state.watchlist.find(entry => entry.symbol === selectedSymbol && entry.type === selectedType))
+  const taken = useStore(state => symbolTaken(state.watchlist, selectedSymbol, selectedType))
+  const [refused, setRefused] = useState<string | null>(null)
   const sectionRef = useRef<HTMLElement>(null)
   const shownSymbol = useRef(selectedSymbol)
   const chartRef = useRef<HTMLDivElement>(null)
@@ -123,7 +127,7 @@ export default function CandlestickChart() {
         },
         grid: colors.grid,
         crosshair: { mode: CrosshairMode.Magnet, ...colors.crosshair },
-        localization: { locale: 'pl-PL', priceFormatter: (price: number) => formatPrice(price) },
+        localization: { locale: 'pl-PL', priceFormatter: (price: number) => formatPrice(price), percentageFormatter: (percent: number) => formatPercent(percent) },
         rightPriceScale: {
           borderVisible: false,
           // Leave the bottom of the pane for the volume histogram overlay.
@@ -227,7 +231,7 @@ export default function CandlestickChart() {
   }, [])
 
   // Today's chart shows where the day started: at the previous close.
-  const previousClose = rangeId === '1D' && !compared.length && quote && quote.quality !== 'demo' && chartBars.length
+  const previousClose = rangeId === '1D' && !compared.length && quote && quote.quality !== 'demo' && chartBars.length && chartBars[0].quality !== 'demo'
     ? quote.price / (1 + quote.changePercent24h / 100)
     : undefined
 
@@ -351,15 +355,15 @@ export default function CandlestickChart() {
 
   const lastBar = chartBars[chartBars.length - 1]
   const firstBar = chartBars[0]
+  const historyQuality = firstBar?.quality
+  // The current price is the same on every range, also where there is no history. Demo and real data are never mixed.
+  const usesQuote = isUsableQuote(quote) && historyQuality !== 'demo'
+  const price = usesQuote ? quote?.price : lastBar?.close
   // Today's change counts from the previous close, not from the first trade of the day.
-  const showsToday = Boolean(quote && quote.quality !== 'demo' && (rangeId === '1D' || !lastBar))
+  const showsToday = usesQuote && (rangeId === '1D' || !lastBar)
   const overallChange = showsToday ? quote?.changePercent24h : rangeChange(chartBars)
-  // Some ranges have no history, but the current price is still known.
-  const price = lastBar?.close ?? (data && showsToday ? quote?.price : undefined)
   // The header price is only as fresh as the quote behind it.
-  const historyQuality = chartBars[0]?.quality
-  const usesQuote = Boolean(quote && lastBar?.close === quote.price)
-  const chartQuality = historyQuality !== 'demo' && usesQuote ? quote?.quality : historyQuality
+  const chartQuality = usesQuote ? quote?.quality : historyQuality
   const instrument = marketInstrument(selectedSymbol)
   const isIndex = instrument?.kind === 'Indeks'
   const currency = isIndex ? undefined : quote?.currency
@@ -373,7 +377,7 @@ export default function CandlestickChart() {
     : historySource
   const loadFailed = Boolean(error && chartBars.length === 0)
   const qualityLabel = chartQuality === 'demo' ? 'Dane demo' : chartQuality === 'delayed' ? 'Opóźnione' : chartQuality === 'live' ? 'Na żywo'
-    : lastBar ? undefined : loadFailed ? 'Błąd' : data === undefined || isLoading ? 'Ładowanie' : 'Brak danych'
+    : price !== undefined ? undefined : loadFailed ? 'Błąd' : data === undefined || isLoading ? 'Ładowanie' : 'Brak danych'
   const assetLabel = instrument?.kind ?? (selectedType === 'crypto' ? 'Krypto' : 'Akcja')
 
   return (
@@ -384,13 +388,15 @@ export default function CandlestickChart() {
           <p className="mt-0.5 text-xs text-muted">{selectedSymbol} · {assetLabel}{qualityLabel ? ` · ${qualityLabel}` : ''}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {!instrument && <button type="button" aria-expanded={buying === selectedSymbol} onClick={() => setBuying(buying === selectedSymbol ? null : selectedSymbol)} className="btn">+ Dodaj zakup</button>}
-          <WatchButton symbol={selectedSymbol} name={name} type={selectedType} />
+          {!instrument && <button type="button" aria-expanded={buying === assetKey && !taken} onClick={() => taken ? setRefused(assetKey) : setBuying(buying === assetKey ? null : assetKey)} className="btn">+ Dodaj zakup</button>}
+          <WatchButton symbol={selectedSymbol} name={name} type={selectedType} onRefused={() => setRefused(assetKey)} />
         </div>
       </div>
-      {buying === selectedSymbol && !instrument && (
+      {taken && refused === assetKey && <p role="alert" className="mt-2 text-xs text-down">{taken}</p>}
+      {buying === assetKey && !instrument && !taken && (
         <div className="mt-3 max-w-md overflow-hidden rounded-2xl border border-line">
           <PurchaseEditor
+            key={assetKey}
             entry={watched ?? { symbol: selectedSymbol, name, type: selectedType }}
             quote={quote}
             fxRates={fxRates}
@@ -489,10 +495,10 @@ export default function CandlestickChart() {
   )
 }
 
-function WatchButton({ symbol, name, type }: Compared) {
+function WatchButton({ symbol, name, type, onRefused }: Compared & { onRefused: () => void }) {
   const { watchlist, lists, addToWatchlist, removeFromWatchlist, toggleInList } = useStore()
   const entry = watchlist.find(item => item.symbol === symbol && item.type === type)
-  if (!entry) return <button type="button" className="btn" onClick={() => addToWatchlist({ symbol, name, type })}>+ Obserwuj</button>
+  if (!entry) return <button type="button" className="btn" onClick={() => { if (!addToWatchlist({ symbol, name, type })) onRefused() }}>+ Obserwuj</button>
 
   return (
     <details key={symbol} className="relative">

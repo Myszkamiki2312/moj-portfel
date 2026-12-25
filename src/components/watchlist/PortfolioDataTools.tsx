@@ -15,6 +15,21 @@ function downloadFile(name: string, content: string, type: string) {
   setTimeout(() => URL.revokeObjectURL(url), 0)
 }
 
+const SYMBOLS: Partial<Record<Intl.LDMLPluralRule, string>> = { one: 'symbol', few: 'symbole' }
+
+/** "1 symbol", "2 symbole", "5 symboli". */
+function countSymbols(count: number): string {
+  return `${count} ${SYMBOLS[new Intl.PluralRules('pl').select(count)] ?? 'symboli'}`
+}
+
+async function readJson(file: File): Promise<unknown> {
+  try {
+    return JSON.parse(await file.text())
+  } catch {
+    throw new Error('Nie udało się odczytać pliku. Jest uszkodzony lub nie jest kopią portfela.')
+  }
+}
+
 function csvCell(value: unknown): string {
   // Polish spreadsheets read "1.5" as text or a date.
   const text = typeof value === 'number' ? String(value).replace('.', ',') : String(value ?? '')
@@ -72,10 +87,13 @@ export default function PortfolioDataTools({ currencies }: { currencies: Record<
   const importJson = async (file: File | undefined) => {
     if (!file) return
     try {
-      const backup = parsePortfolioBackup(JSON.parse(await file.text()))
+      const backup = parsePortfolioBackup(await readJson(file))
+      const current = useStore.getState()
+      const losesData = current.alerts.length > 0 || current.watchlist.some(entry => entryPurchases(entry).length > 0)
+      if (losesData && !window.confirm(`Wczytać kopię (${countSymbols(backup.watchlist.length)})? Zastąpi obecne transakcje, alerty i listę obserwowanych${current.cloud ? ', także w chmurze' : ''}.`)) return
       replacePortfolioState(backup)
       markBackedUp()
-      setMessage(`Zaimportowano ${backup.watchlist.length} symboli`)
+      setMessage(`Zaimportowano ${countSymbols(backup.watchlist.length)}`)
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Nie udało się odczytać pliku')
     } finally {
@@ -106,7 +124,7 @@ export default function PortfolioDataTools({ currencies }: { currencies: Record<
     {cloud.code && !cloud.conflict && (
       <button type="button" onClick={() => setCloudOpen(true)} className="flex w-full items-center gap-2 border-t border-line px-4 py-3 text-left text-xs text-muted hover:text-ink">
         <span aria-hidden="true" className={cloud.message ? 'text-warn' : 'text-up'}>●</span>
-        <span className="flex-1">{cloud.message ?? (cloud.busy ? 'Zapisuję w chmurze…' : 'Zapisane w chmurze')}</span>
+        <span className="flex-1">{cloud.message ?? (cloud.busy || cloud.unsaved ? 'Zapisuję w chmurze…' : 'Zapisane w chmurze')}</span>
         <span>Pokaż kod</span>
       </button>
     )}

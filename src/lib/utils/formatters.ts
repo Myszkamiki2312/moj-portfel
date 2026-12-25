@@ -1,7 +1,9 @@
 export function formatPrice(price: number, decimals?: number): string {
   if (!isFinite(price)) return '—'
-  if (price === 0) return '0.00'
-  const d = decimals ?? (price < 1 ? 6 : price < 10 ? 4 : 2)
+  const size = Math.abs(price)
+  // Coins worth a tiny part of a cent would lose most of their digits at six decimals.
+  if (decimals === undefined && size > 0 && size < 0.01) return price.toLocaleString('pl-PL', { maximumSignificantDigits: 4 })
+  const d = decimals ?? (size === 0 ? 2 : size < 1 ? 6 : size < 10 ? 4 : 2)
   return price.toLocaleString('pl-PL', {
     minimumFractionDigits: d,
     maximumFractionDigits: d,

@@ -154,7 +154,7 @@ export function getMockAISummary(prices: AssetPrice[] = getMockPrices()): Market
     sentiment,
     sentimentScore,
     summary: usable.length
-      ? `Podsumowanie wyliczone regułami z dostępnych notowań, bez modelu AI. Średnia dzienna zmiana obserwowanych aktywów wynosi ${formatPercent(averageChange)}.`
+      ? `Podsumowanie wyliczone regułami z dostępnych notowań, bez modelu AI. Średnia dzienna zmiana aktywów ze stałej listy (${usable.map(price => price.symbol).join(', ')}) wynosi ${formatPercent(averageChange)}.`
       : 'Brak aktualnych notowań. Podsumowanie nie zawiera prognozy rynku.',
     keyPoints: [
       btc ? `Bitcoin: ${format(btc.price)} USD (${formatPercent(btc.changePercent24h)})` : 'Bitcoin: brak aktualnego notowania',

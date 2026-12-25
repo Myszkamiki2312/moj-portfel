@@ -18,7 +18,18 @@ describe('formatPrice', () => {
   })
 
   it('special-cases exactly zero', () => {
-    expect(formatPrice(0)).toBe('0.00')
+    expect(formatPrice(0)).toBe('0,00')
+  })
+
+  it('chooses the decimals of a negative number by its size', () => {
+    expect(formatPrice(-1234.5)).toBe('-1234,50')
+    expect(formatPrice(-0.5)).toBe('-0,500000')
+  })
+
+  it('keeps the significant digits of very cheap coins', () => {
+    expect(formatPrice(0.00000398)).toBe('0,00000398')
+    expect(formatPrice(0.000003984321)).toBe('0,000003984')
+    expect(formatPrice(0.01234567)).toBe('0,012346')
   })
 
   it('uses 6 decimals under 1 (sub-penny assets like some cryptos)', () => {

@@ -279,7 +279,8 @@ export async function fetchTradingViewPrices(
       currency: normalizedCurrency(quote.currency || instrument?.currency || ''),
       lastUpdated: quote.lastUpdated,
       source: sourceLabel(quote),
-      quality: quality(quote),
+      // Exchanges report "streaming" also while they are closed, so only Yahoo can confirm a live share price.
+      quality: item.type === 'crypto' || instrument ? quality(quote) : 'delayed',
     }]
   })
 }

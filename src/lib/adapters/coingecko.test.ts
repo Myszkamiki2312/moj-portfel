@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { fetchCryptoPrices, fetchCryptoOHLC, getCoinId } from './coingecko'
+import { fetchCryptoCloses, fetchCryptoPrices, fetchCryptoOHLC, getCoinId } from './coingecko'
 
 function jsonResponse(body: unknown, ok = true) {
   return { ok, status: ok ? 200 : 500, json: async () => body } as Response
@@ -82,6 +82,27 @@ describe('fetchCryptoPrices', () => {
   it('throws when the response body is not a plain object', async () => {
     ;(fetch as ReturnType<typeof vi.fn>).mockResolvedValue(jsonResponse([1, 2, 3]))
     await expect(fetchCryptoPrices(['BTC'])).rejects.toThrow('unexpected response format')
+  })
+})
+
+describe('fetchCryptoCloses', () => {
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  it('gives every day its own close: a point at midnight ends the day before, the last one is the current price', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ prices: [
+      [Date.parse('2026-12-23T00:00:00Z'), 4.4],
+      [Date.parse('2026-12-24T00:00:00Z'), 4.3],
+      [Date.parse('2026-12-24T13:00:40Z'), 4.5],
+    ] })))
+    expect(await fetchCryptoCloses('UNI')).toEqual([
+      { time: '2026-12-22', close: 4.4 }, { time: '2026-12-23', close: 4.3 }, { time: '2026-12-24', close: 4.5 },
+    ])
+    expect(vi.mocked(fetch).mock.calls[0][0]).toContain('/coins/uniswap/market_chart?vs_currency=usd&days=365')
+  })
+
+  it('throws when the download fails, so it is not taken for an empty history', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({}, false)))
+    await expect(fetchCryptoCloses('UNI')).rejects.toThrow('CoinGecko closes 500')
   })
 })
 

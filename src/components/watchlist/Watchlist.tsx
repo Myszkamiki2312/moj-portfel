@@ -2,6 +2,7 @@
 import { useState, useRef, useEffect, useMemo } from 'react'
 import useSWR from 'swr'
 import { clsx } from 'clsx'
+import { symbolTaken } from '@/lib/store/symbolTaken'
 import { useStore } from '@/lib/store/useStore'
 import { formatPrice } from '@/lib/utils/formatters'
 import { displayWatchlistPrices, fetchWatchlistPrices, type WatchlistPricesError, watchlistPricesKey, watchlistPricesWarning } from '@/lib/utils/watchlistPrices'
@@ -29,6 +30,7 @@ export default function Watchlist() {
   const {
     watchlist,
     selectedSymbol,
+    selectedType,
     setSelectedSymbol,
     removeFromWatchlist,
     checkAlerts,
@@ -114,7 +116,7 @@ export default function Watchlist() {
         {!entries.length && <p className="border-t border-line px-4 py-3 text-muted">{list === null ? 'Brak obserwowanych aktywów.' : 'Lista jest pusta. Dodaj symbol poniżej.'}</p>}
         {entries.map(entry => {
           const p = priceMap[entry.symbol]
-          const isSelected = selectedSymbol === entry.symbol
+          const isSelected = selectedSymbol === entry.symbol && selectedType === entry.type
           const flash = flashMap[entry.symbol]
 
           // Convert the displayed price into the selected base currency --
@@ -221,6 +223,8 @@ function AddSymbol({ list }: { list: string | null }) {
   const [message, setMessage] = useState<string | null>(null)
 
   const add = ({ symbol, name, type }: SymbolMatch) => {
+    const taken = symbolTaken(watchlist, symbol, type)
+    if (taken) return setMessage(taken)
     const existing = watchlist.find(entry => entry.symbol === symbol)
     if (list === null ? existing : existing?.lists?.includes(list)) {
       setMessage(`${symbol} już na liście`)

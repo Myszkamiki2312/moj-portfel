@@ -40,6 +40,8 @@ export default function DashboardPage() {
 
   return (
     <>
+      {/* Not in the metadata of the layout: Next puts that in place late, over the name of the opened asset. */}
+      <title>Mój Portfel — notowania i inwestycje</title>
       <Header />
       <main className="mx-auto flex max-w-[1240px] flex-col gap-6 px-4 py-5 max-lg:pb-24">
         <div className={inSection('market')}><ErrorBoundary label="Rynki"><MarketStrip /></ErrorBoundary></div>

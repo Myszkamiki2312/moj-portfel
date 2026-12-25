@@ -16,10 +16,23 @@ function contentOf(backup: Omit<PortfolioBackupV1, 'version' | 'exportedAt'>): s
   return JSON.stringify({ watchlist, alerts, baseCurrency })
 }
 
+/** Whether the cloud, as this device last saw it, has everything from here. */
+function isSaved(): boolean {
+  const state = useStore.getState()
+  try {
+    return contentOf(state) === state.cloud?.synced
+  } catch {
+    return false
+  }
+}
+
 /** Keeps the portfolio the same on every device connected with one code. Use it once per page. */
 export function useCloudSync() {
   const code = useStore(state => state.cloud?.code)
   const [busy, setBusy] = useState(false)
+  const [syncing, setSyncing] = useState(false)
+  /** This device has changes that the cloud does not have yet. */
+  const [unsaved, setUnsaved] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   /** The cloud copy, when both it and this device changed since they were last the same. */
   const [conflict, setConflict] = useState<CloudCopy | null>(null)
@@ -38,13 +51,15 @@ export function useCloudSync() {
     if (!link) return
     if (running.current) { again.current = true; return }
     running.current = true
-    setBusy(true)
+    setSyncing(true)
     try {
       const keys = await cloudKeys(link.code)
       const remote = await readCloud(keys)
       checkedAt.current = Date.now()
       const current = useStore.getState()
       if (current.cloud?.code !== link.code) return
+      // Another tab synchronized in the meantime, so what was read may be out of date.
+      if (current.cloud.synced !== link.synced) { again.current = true; return }
       const local = contentOf(current)
       if (!remote && link.synced !== undefined) {
         useStore.setState({ cloud: null })
@@ -62,28 +77,42 @@ export function useCloudSync() {
         if (useStore.getState().cloud?.code === link.code) useStore.setState({ cloud: { code: link.code, synced: local } })
       }
       setConflict(null)
+      setUnsaved(!isSaved())
       setMessage(previous => useStore.getState().cloud ? null : previous)
     } catch (error) {
+      // Try again as soon as the connection returns or the page is shown.
+      checkedAt.current = 0
       setMessage(error instanceof Error ? error.message : 'Nie udało się zsynchronizować portfela.')
     } finally {
       running.current = false
       if (!again.current) retries.current = 0
-      setBusy(false)
+      setSyncing(false)
       if (again.current) { again.current = false; setTimeout(() => void sync(), 500) }
     }
   }, [])
 
   useEffect(() => {
-    if (!code) return
+    // Another tab may have disconnected the cloud.
+    if (!code) return setConflict(null)
     void sync()
     let timer: ReturnType<typeof setTimeout> | undefined
+    const save = () => {
+      clearTimeout(timer)
+      timer = undefined
+      // The change may have come from the cloud itself.
+      if (isSaved()) setUnsaved(false)
+      else void sync()
+    }
     const stop = useStore.subscribe((state, previous) => {
       if (state.watchlist === previous.watchlist && state.alerts === previous.alerts && state.baseCurrency === previous.baseCurrency) return
       clearTimeout(timer)
-      timer = setTimeout(() => void sync(), SAVE_DELAY_MS)
+      timer = setTimeout(save, SAVE_DELAY_MS)
+      setUnsaved(true)
     })
     const check = () => {
-      if (document.visibilityState === 'visible' && Date.now() - checkedAt.current > CHECK_INTERVAL_MS) void sync()
+      // The page may be closed before the delay ends.
+      if (document.visibilityState === 'hidden') { if (timer !== undefined) save() }
+      else if (Date.now() - checkedAt.current > CHECK_INTERVAL_MS) void sync()
     }
     document.addEventListener('visibilitychange', check)
     window.addEventListener('online', check)
@@ -110,12 +139,13 @@ export function useCloudSync() {
 
   const start = () => run(async () => {
     const fresh = createCode()
-    const text = contentOf(useStore.getState())
-    const saved = await writeCloud(await cloudKeys(fresh), text, undefined).catch(error => {
+    await readCloud(await cloudKeys(fresh)).catch(error => {
       throw error instanceof Error && error.message.startsWith('Kod') ? new Error('Ta chmura jest już włączona. Połącz to urządzenie swoim kodem.') : error
     })
-    if (!saved) throw new Error('Ta chmura jest już włączona. Połącz to urządzenie swoim kodem.')
-    useStore.setState({ cloud: { code: fresh, synced: text } })
+    // Another tab may have turned it on in the meantime.
+    if (useStore.getState().cloud) return
+    // Kept before the first save: the server may save and its answer get lost. The new code starts that save in the effect above.
+    useStore.setState({ cloud: { code: fresh } })
   })
 
   const connect = (existing: string) => run(async () => {
@@ -153,7 +183,7 @@ export function useCloudSync() {
     setMessage('Usunięto kopię z chmury. Portfel na tym urządzeniu został.')
   })
 
-  return { code, busy, message, conflict: conflict !== null, start, connect, resolve, disconnect, erase }
+  return { code, busy: busy || syncing, unsaved, message, conflict: conflict !== null, start, connect, resolve, disconnect, erase }
 }
 
 export type CloudSyncState = ReturnType<typeof useCloudSync>

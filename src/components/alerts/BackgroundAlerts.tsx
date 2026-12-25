@@ -71,8 +71,12 @@ export default function BackgroundAlerts({ quoteCurrencies }: { quoteCurrencies:
   const alerts = useStore(state => state.alerts)
   const watchlist = useStore(state => state.watchlist)
   const pendingIds = useStore(state => state.pendingBackgroundAlertIds)
+  const managedIds = useStore(state => state.backgroundAlertIds)
   const pairingInput = useRef<HTMLInputElement>(null)
   const operation = useRef(false)
+  /** Alerts this device has had. Ids it never had may belong to another device and are not deleted ones. */
+  const seenIds = useRef(new Set<string>())
+  const attempted = useRef('')
   const [pushManager, setPushManager] = useState<PushManager>()
   const [pushSupported, setPushSupported] = useState<boolean>()
   const [busy, setBusy] = useState(false)
@@ -170,7 +174,7 @@ export default function BackgroundAlerts({ quoteCurrencies }: { quoteCurrencies:
     }
   })
 
-  const stop = () => run(async () => {
+  const stopMonitoring = async () => {
     const next = await requestBackgroundStatus(STATUS_URL, { method: 'DELETE' })
     if (!next.paired) throw new Error('Nie udało się potwierdzić zatrzymania monitoringu.')
     await applyStatus(next)
@@ -182,7 +186,41 @@ export default function BackgroundAlerts({ quoteCurrencies }: { quoteCurrencies:
       return
     }
     setMessage('Zatrzymano alerty w tle. Aktywne alerty mogą znów działać lokalnie.')
+  }
+  const stop = () => run(stopMonitoring)
+
+  /** Stops the server from watching alerts that were deleted here through the cloud, a backup or another tab. */
+  const dropDeleted = (deletedIds: string[]) => run(async () => {
+    try {
+      const latest = await requestBackgroundStatus(STATUS_URL)
+      const keptIds = (latest.activeIds ?? []).filter(id => !deletedIds.includes(id))
+      const store = useStore.getState()
+      const kept = alertsForBackground(store.alerts, store.watchlist, quoteCurrencies).filter(alert => keptIds.includes(alert.id))
+      // The list replaces the one on the server, so an alert that cannot be described here must not vanish from it.
+      const complete = keptIds.every(id => kept.some(alert => alert.id === id) || store.alerts.some(alert => alert.id === id && (!alert.active || alert.triggered)))
+      if (!latest.paired || !complete || keptIds.length === latest.activeIds?.length) return await applyStatus(latest)
+      if (!kept.length) return await stopMonitoring()
+      await applyStatus(await requestBackgroundStatus(STATUS_URL, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ alerts: kept }),
+      }))
+    } catch {
+      // Without a connection the panel still asks to save the changes.
+    }
   })
+
+  useEffect(() => {
+    for (const alert of alerts) seenIds.current.add(alert.id)
+    const deletedIds = managedIds.filter(id => seenIds.current.has(id) && !alerts.some(alert => alert.id === id))
+    if (!status?.paired || busy || operation.current) return
+    // One attempt for each change; a failure must not repeat itself.
+    const key = deletedIds.join()
+    if (key === attempted.current) return
+    attempted.current = key
+    if (deletedIds.length) void dropDeleted(deletedIds)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the helpers are new on every render
+  }, [alerts, managedIds, status, busy])
 
   const refresh = () => run(async () => {
     const next = await requestBackgroundStatus(STATUS_URL)
