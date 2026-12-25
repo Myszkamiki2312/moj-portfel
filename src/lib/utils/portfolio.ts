@@ -259,3 +259,57 @@ export function portfolioHistory(holdings: PortfolioHolding[], fx: FxHistory, ba
     return [{ time, value, cost, realized }]
   })
 }
+
+export interface MarketPoint {
+  /** What the money still invested would be worth in the index. */
+  value: number
+  /** Gain since the first point, with what was taken out on the way. */
+  gain: number
+}
+
+/** Gain on everything up to that day: held, sold and paid out. Money paid in is not a gain. */
+export function totalGain(point: PortfolioPoint): number {
+  return point.value - point.cost + point.realized
+}
+
+/**
+ * The same money put into an index on the same days. Money taken out of the portfolio, as a sale or a dividend,
+ * takes the same share out of the index, so a good sale cannot leave the index below zero.
+ * `fromStart` counts from the purchase price of the first day instead of its close. Null when the index has no data.
+ */
+export function marketComparison(
+  points: PortfolioPoint[], index: { currency: QuoteCurrency; closes: DailyClose[] }, fx: FxHistory, base: PortfolioCurrency, fromStart: boolean
+): MarketPoint[] | null {
+  const closeAt = closeCursor(index.closes)
+  const [usd, eur, gbp] = [closeCursor(fx.USD), closeCursor(fx.EUR), closeCursor(fx.GBP)]
+  const result: MarketPoint[] = []
+  let value = 0
+  let paidIn = 0
+  let takenOut = 0
+  let level = 0
+  for (const [i, point] of points.entries()) {
+    const close = closeAt(point.time)
+    const pounds = gbp(point.time)
+    const now = close === undefined ? null
+      : convertMoney(close, index.currency, base, { PLN: 1, USD: usd(point.time), EUR: eur(point.time), GBP: pounds, GBX: pounds && pounds / 100 })
+    if (!now) return null
+    if (i === 0) {
+      value = paidIn = Math.max(0, fromStart ? point.cost - point.realized : point.value)
+    } else {
+      const before = points[i - 1]
+      const flow = point.value - before.value - (totalGain(point) - totalGain(before))
+      value *= now / level
+      if (flow >= 0) {
+        value += flow
+        paidIn += flow
+      } else {
+        const out = value * Math.min(1, -flow / (point.value - flow))
+        value -= out
+        takenOut += out
+      }
+    }
+    level = now
+    result.push({ value, gain: value + takenOut - paidIn })
+  }
+  return result
+}

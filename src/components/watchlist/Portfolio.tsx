@@ -59,6 +59,14 @@ export default function Portfolio({ list, entries, quotes, fxRates, indices, loa
   const positions = rows.map(row => row.position).filter((position): position is PositionMetrics => position !== null)
   const value = positions.reduce((sum, position) => sum + position.value, 0)
   const cost = positions.reduce((sum, position) => sum + position.cost, 0)
+  // Crypto is priced in dollars, but it is a risk of its own.
+  const groups = new Map<string, number>()
+  for (const { entry, quote, position } of rows) {
+    if (!position) continue
+    const group = entry.type === 'crypto' ? 'Krypto' : quote.currency === 'GBX' ? 'GBP' : quote.currency
+    groups.set(group, (groups.get(group) ?? 0) + position.value)
+  }
+  const share = (part: number) => `${Math.round(part / value * 100)}%`
   const realized = rows.reduce((sum, row) => sum + (row.realized ?? 0), 0)
   const hasSales = owned.some(entry => entry.sales?.length)
   const fxDetails = indices
@@ -102,6 +110,7 @@ export default function Portfolio({ list, entries, quotes, fxRates, indices, loa
             {cost > 0 && <>
               <div className="flex justify-between gap-2"><dt className="text-muted">Zysk z posiadanych</dt><dd><Gain value={value - cost} percent={(value / cost - 1) * 100} currency={baseCurrency} className="font-medium" /></dd></div>
               <div className="flex justify-between gap-2"><dt className="text-muted">Koszt</dt><dd className="num">{formatCurrency(cost, baseCurrency)}</dd></div>
+              <div className="flex justify-between gap-2" title="Według waluty notowania; krypto osobno"><dt className="text-muted">Podział</dt><dd className="num text-right">{[...groups].sort((a, b) => b[1] - a[1]).map(([group, part]) => `${group} ${share(part)}`).join(' · ')}</dd></div>
             </>}
             {hasSales && <div className="flex justify-between gap-2" title="Po prowizjach, przed podatkiem"><dt className="text-muted">Zysk ze sprzedaży</dt><dd><Gain value={realized} currency={baseCurrency} className="font-medium" /></dd></div>}
             {dividendTotal > 0 && <div className="flex justify-between gap-2" title="Wyliczone z dat zakupów, przed podatkiem"><dt className="text-muted">Dywidendy brutto</dt><dd><Gain value={dividendTotal} currency={baseCurrency} className="font-medium" /></dd></div>}
@@ -131,8 +140,13 @@ export default function Portfolio({ list, entries, quotes, fxRates, indices, loa
               <button type="button" onClick={() => setSelectedSymbol(entry.symbol, entry.type)} className="min-w-0 flex-1 text-left">
                 <span className="block truncate font-medium hover:text-accent">{entry.name}</span>
                 <span className="num block text-xs text-muted">
-                  {held ? `${entry.quantity?.toLocaleString('pl-PL', { maximumFractionDigits: 8 })} szt.` : 'Sprzedane'} · {entry.symbol}
+                  {held ? `${entry.quantity?.toLocaleString('pl-PL', { maximumFractionDigits: 8 })} szt.` : 'Sprzedane'} · {entry.symbol}{complete && position && ` · ${share(position.value)}`}
                 </span>
+                {complete && position && positions.length > 1 && (
+                  <span aria-hidden="true" title="Udział w portfelu" className="mt-1 block h-1 overflow-hidden rounded-full bg-hover">
+                    <span className="block h-full rounded-full" style={{ width: `${position.value / value * 100}%`, background: 'rgb(var(--series-1))' }} />
+                  </span>
+                )}
               </button>
               <div className="text-right">
                 {position ? <>

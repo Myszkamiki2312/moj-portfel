@@ -7,6 +7,12 @@ import { localDay } from '@/lib/utils/formatters'
 import { entryPurchases, isUsableQuote, type FxHistory, type PortfolioHolding } from '@/lib/utils/portfolio'
 import type { AssetPrice, DailyClose, WatchlistEntry } from '@/types'
 
+/** Today comes from the live quotes, so a chart ends at the totals shown above it. */
+export function upToNow(closes: DailyClose[], now: number | undefined): DailyClose[] {
+  const today = localDay()
+  return now ? [...closes.filter(item => item.time < today), { ...closes.find(item => item.time === today), time: today, close: now }] : closes
+}
+
 const NOTHING: { holdings: (PortfolioHolding & { symbol: string })[]; fx: FxHistory } = { holdings: [], fx: {} }
 
 /** Transactions of the entries with the daily prices, dividends and currency rates since the first dated purchase. */
@@ -25,10 +31,6 @@ export function usePortfolioHoldings(entries: WatchlistEntry[], quotes: Record<s
 
   const loaded = useMemo(() => {
     if (!data) return NOTHING
-    const today = localDay()
-    // Today comes from the live quotes, so the chart ends at the total shown above it.
-    const upToNow = (closes: DailyClose[], now: number | undefined) =>
-      now ? [...closes.filter(item => item.time < today), { ...closes.find(item => item.time === today), time: today, close: now }] : closes
     const [usd, eur, gbp, ...closes] = data
     return {
       holdings: dated.flatMap((entry, i) => {

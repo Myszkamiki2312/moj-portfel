@@ -2,18 +2,28 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { clsx } from 'clsx'
 import type { IChartApi } from 'lightweight-charts'
+import useSWR from 'swr'
 import Chips from '@/components/ui/Chips'
 import { chartTheme, themeColor } from '@/lib/chart/theme'
-import { usePortfolioHoldings } from '@/lib/hooks/usePortfolioHoldings'
+import { upToNow, usePortfolioHoldings } from '@/lib/hooks/usePortfolioHoldings'
 import { useTheme } from '@/lib/hooks/useTheme'
+import { closesUrl } from '@/lib/markets'
 import type { FxRatesToPln } from '@/lib/utils/currency'
+import { fetcher } from '@/lib/utils/fetcher'
 import { formatCurrency, formatDay, localDay } from '@/lib/utils/formatters'
-import { entryPurchases, portfolioHistory, type PortfolioPoint } from '@/lib/utils/portfolio'
-import type { AssetPrice, PortfolioCurrency, WatchlistEntry } from '@/types'
+import { entryPurchases, isUsableQuote, marketComparison, portfolioHistory, totalGain } from '@/lib/utils/portfolio'
+import type { AssetPrice, DailyClose, PortfolioCurrency, WatchlistEntry } from '@/types'
 
 const RANGES = [{ id: '1M', label: '1M' }, { id: '6M', label: '6M' }, { id: 'YTD', label: 'YTD' }, { id: '1R', label: '1R' }, { id: 'MAX', label: 'MAX' }] as const
 type RangeId = (typeof RANGES)[number]['id']
 const DAYS: Partial<Record<RangeId, number>> = { '1M': 30, '6M': 182, '1R': 365 }
+
+// Versions with dividends, because the result of the portfolio counts them too.
+const MARKETS = [
+  { id: 'ETFBW20TR.WA', label: 'WIG20', currency: 'PLN', about: 'ETF na WIG20 z dywidendami, po kosztach funduszu' },
+  { id: '^SP500TR', label: 'S&P 500', currency: 'USD', about: 'Indeks S&P 500 z dywidendami, bez kosztów, po kursie dolara z danego dnia' },
+] as const
+type MarketId = (typeof MARKETS)[number]['id']
 
 function rangeStart(range: RangeId, today: string): string {
   if (range === 'YTD') return `${Number(today.slice(0, 4)) - 1}-12-31`
@@ -30,7 +40,8 @@ interface PortfolioHistoryProps {
 
 export default function PortfolioHistory({ entries, quotes, baseCurrency, fxRates }: PortfolioHistoryProps) {
   const [range, setRange] = useState<RangeId>('MAX')
-  const [hovered, setHovered] = useState<PortfolioPoint | null>(null)
+  const [hovered, setHovered] = useState<number | null>(null)
+  const [marketId, setMarketId] = useState<MarketId>('ETFBW20TR.WA')
   const [theme] = useTheme()
   const chartRef = useRef<HTMLDivElement>(null)
 
@@ -42,6 +53,18 @@ export default function PortfolioHistory({ entries, quotes, baseCurrency, fxRate
     return history.filter(point => point.time >= start)
   }, [history, range])
   const drawable = points.length > 1
+
+  const market = MARKETS.find(item => item.id === marketId)!
+  const { data: marketData, error: marketError } = useSWR<[DailyClose[], AssetPrice[]]>(
+    firstDay ? [closesUrl(marketId, 'stock', Number(firstDay.slice(0, 4))), `/api/prices?symbols=${encodeURIComponent(marketId)}:stock`] : null,
+    (urls: string[]) => Promise.all(urls.map(url => fetcher(url))) as Promise<[DailyClose[], AssetPrice[]]>,
+    { refreshInterval: 60_000, revalidateOnFocus: false }
+  )
+  const comparison = useMemo(() => {
+    if (!marketData) return null
+    const [closes, [quote]] = marketData
+    return marketComparison(points, { currency: market.currency, closes: upToNow(closes, isUsableQuote(quote) ? quote.price : undefined) }, fx, baseCurrency, range === 'MAX')
+  }, [marketData, points, market, fx, baseCurrency, range])
 
   useEffect(() => {
     if (!drawable || !chartRef.current) return
@@ -68,19 +91,24 @@ export default function PortfolioHistory({ entries, quotes, baseCurrency, fxRate
         .setData(points.map(({ time, value }) => ({ time, value })))
       chart.addLineSeries({ ...quiet, color: themeColor('series-2'), lineStyle: LineStyle.Dashed })
         .setData(points.map(({ time, cost }) => ({ time, value: cost })))
+      if (comparison) {
+        chart.addLineSeries({ ...quiet, color: themeColor('series-3') })
+          .setData(points.map(({ time }, i) => ({ time, value: comparison[i].value })))
+      }
       chart.timeScale().fitContent()
-      chart.subscribeCrosshairMove(({ logical }) => setHovered(logical === undefined ? null : points[logical] ?? null))
+      chart.subscribeCrosshairMove(({ logical }) => setHovered(logical !== undefined && points[logical] ? logical : null))
     })
     return () => { closed = true; chart?.remove(); setHovered(null) }
-  }, [drawable, points, theme])
+  }, [drawable, points, comparison, theme])
 
   if (!firstDay) return <p className="mt-3 text-xs text-muted">Podaj daty zakupu, aby zobaczyć historię wartości portfela.</p>
 
-  const shown = hovered ?? points[points.length - 1]
+  const position = hovered !== null && points[hovered] ? hovered : points.length - 1
+  const shown = points[position]
   const first = points[0]
-  // Money paid in during the period is not a gain.
-  const gain = (point: PortfolioPoint) => point.value - point.cost + point.realized
-  const result = shown && first ? gain(shown) - (range === 'MAX' ? 0 : gain(first)) : 0
+  const result = shown && first ? totalGain(shown) - (range === 'MAX' ? 0 : totalGain(first)) : 0
+  const marketGain = comparison?.[position]?.gain
+  const lead = marketGain === undefined ? 0 : result - marketGain
 
   return (
     <section aria-label="Historia wartości portfela" className="mt-3">
@@ -93,6 +121,26 @@ export default function PortfolioHistory({ entries, quotes, baseCurrency, fxRate
         </dl>
         <div ref={chartRef} className="mt-2 h-[180px]" />
         <p className="mt-1 text-xs text-muted">{formatDay(first.time)} – {formatDay(shown.time)}</p>
+        <div className="mt-3 flex items-center justify-between gap-2 text-xs">
+          <span className="text-muted">Porównaj z</span>
+          <Chips label="Porównanie z rynkiem" options={MARKETS} value={marketId} onChange={setMarketId} />
+        </div>
+        {marketGain !== undefined ? (
+          <dl className="num mt-1 flex flex-col gap-1 text-xs">
+            <div className="flex justify-between gap-2" title={market.about}>
+              <dt className="flex items-center gap-1.5 text-muted"><span aria-hidden="true" className="h-0.5 w-3" style={{ background: 'rgb(var(--series-3))' }} />Te same wpłaty w {market.label}</dt>
+              <dd className={clsx('font-medium', marketGain >= 0 ? 'text-up' : 'text-down')}>{marketGain >= 0 ? '+' : ''}{formatCurrency(marketGain, baseCurrency)}</dd>
+            </div>
+            <div className="flex justify-between gap-2">
+              <dt className="text-muted">Twój portfel</dt>
+              <dd className={clsx('font-medium', lead >= 0 ? 'text-up' : 'text-down')}>{lead >= 0 ? 'lepszy' : 'gorszy'} o {formatCurrency(Math.abs(lead), baseCurrency)}</dd>
+            </div>
+          </dl>
+        ) : (
+          <p className="mt-1 text-xs text-muted">
+            {marketError ? `Nie udało się pobrać danych: ${market.label}.` : !marketData ? 'Wczytuję porównanie…' : `Brak danych ${market.label} dla całego okresu. Wybierz krótszy zakres.`}
+          </p>
+        )}
       </> : (
         <p className="mt-2 text-xs text-muted">
           {error ? 'Nie udało się pobrać historii cen.' : loading ? 'Wczytuję historię…'

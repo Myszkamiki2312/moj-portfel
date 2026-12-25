@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AssetPrice, WatchlistEntry } from '@/types'
 import type { FxRatesToPln } from './currency'
-import { calculatePosition, closeOn, dividendIncome, entryPurchases, portfolioHistory, transactionFields, matchSales, realizedGain } from './portfolio'
+import { calculatePosition, closeOn, dividendIncome, entryPurchases, portfolioHistory, transactionFields, matchSales, realizedGain, marketComparison, totalGain } from './portfolio'
 
 const entry: WatchlistEntry = { symbol: 'AAPL', name: 'Apple', type: 'stock' }
 const quote = { symbol: 'AAPL', price: 150, currency: 'USD', quality: 'delayed' } as AssetPrice
@@ -124,5 +124,32 @@ describe('commissions and dividends', () => {
     expect(dividendIncome(holding, { USD: [{ time: '2026-01-07', close: 3 }] }, 'PLN', rates))
       .toEqual([{ date: '2026-01-07', quantity: 8, perShare: 0.5, amount: 12 }])
     expect(portfolioHistory([{ ...holding, currency: 'PLN', sales: [] }], {}, 'PLN', rates).map(point => point.realized)).toEqual([0, 5])
+  })
+})
+
+describe('marketComparison', () => {
+  const point = (time: string, value: number, cost: number, realized = 0) => ({ time, value, cost, realized })
+  const index = (...closes: number[]) => ({ currency: 'PLN' as const, closes: closes.map((close, i) => ({ time: `2026-01-0${i + 1}`, close })) })
+
+  it('puts the same money into the index on the same days', () => {
+    const points = [point('2026-01-01', 1010, 1000), point('2026-01-02', 1600, 1500), point('2026-01-03', 1500, 1500)]
+    expect(marketComparison(points, index(100, 110, 121), {}, 'PLN', true)).toEqual([
+      { value: 1000, gain: 0 }, { value: expect.closeTo(1600), gain: expect.closeTo(100) }, { value: expect.closeTo(1760), gain: expect.closeTo(260) },
+    ])
+    expect(marketComparison(points, index(100, 110, 121), {}, 'PLN', false)![0]).toEqual({ value: 1010, gain: 0 })
+  })
+
+  it('takes the same share out, also after everything was sold with a large gain', () => {
+    const points = [point('2026-01-01', 1000, 1000), point('2026-01-02', 1500, 500, 1000), point('2026-01-03', 0, 0, 2000), point('2026-01-04', 0, 0, 2000)]
+    expect(points.map(totalGain)).toEqual([0, 2000, 2000, 2000])
+    const market = marketComparison(points, index(100, 110, 110, 220), {}, 'PLN', true)!
+    expect(market[1]).toEqual({ value: expect.closeTo(550), gain: expect.closeTo(100) })
+    expect(market[3]).toEqual({ value: expect.closeTo(0), gain: expect.closeTo(100) })
+  })
+
+  it('gives nothing when the index or its currency rate is unknown at the start', () => {
+    const points = [point('2025-12-31', 1000, 1000), point('2026-01-02', 1500, 1000)]
+    expect(marketComparison(points, index(100, 110), {}, 'PLN', true)).toBeNull()
+    expect(marketComparison(points.slice(1), { ...index(100, 110), currency: 'USD' }, {}, 'PLN', true)).toBeNull()
   })
 })

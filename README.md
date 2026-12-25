@@ -44,6 +44,7 @@ Prosty dashboard finansowy — Next.js 15, TypeScript, Tailwind CSS. Jasny i cie
 | **Wyszukiwarka** | Otwiera wykres dowolnego symbolu; przycisk „Obserwuj” dodaje go do listy |
 | **Motyw** | Jasny lub ciemny, domyślnie zgodny z systemem |
 | **Układ mobilny** | Jedna kolumna: wykres, obserwowane, alerty, wiadomości |
+| **Porównanie z rynkiem** | Wynik portfela obok tych samych wpłat w ETF na WIG20 (od 2019 r.) lub S&P 500, oba z dywidendami; udział każdej pozycji, waluty i krypto |
 | **Kopie portfela** | Eksport JSON/CSV, walidowany import JSON i szyfrowana synchronizacja między urządzeniami |
 | **PWA** | Instalacja na telefonie/komputerze, shell offline i powiadomienia alertów przez service worker |
 
